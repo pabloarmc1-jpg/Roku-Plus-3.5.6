@@ -4909,7 +4909,7 @@ function rpHdTaskAllowedUrl(endpoint as string, role as string) as boolean
         if CreateObject("roRegex","^https://vimeos\.net/embed-[a-zA-Z0-9_-]+(\.html)?(\?[^#]*)?$","i").isMatch(endpoint) then return true
         if CreateObject("roRegex","^https://(www\.)?voe\.sx/(e/)?[a-z0-9]{8,20}/?$","i").isMatch(endpoint) then return true
         if CreateObject("roRegex","^https://arianathankspecial\.com/e/[a-z0-9]{8,20}/?$","i").isMatch(endpoint) then return true
-        return CreateObject("roRegex","^https://([a-z0-9-]+\.)*(mixdrop\.(co|to|ag|bz)|mxdrop\.to|doodstream\.(com|co|net)|dood\.(to|so|la|li|ws|pm)|mp4upload\.(com|net)|filemoon\.(sx|to|in)|yourupload\.com|ok\.ru|fembed2?\.com|feurl\.com|femax20\.com|byse\.(su|to|sx))(:[0-9]+)?/[^#]*$","i").isMatch(endpoint)
+        return CreateObject("roRegex","^https://([a-z0-9-]+\.)*(mixdrop\.(co|to|ag|bz)|mxdrop\.to|doodstream\.(com|co|net)|dood\.(to|so|la|li|ws|pm)|mp4upload\.(com|net)|filemoon\.(sx|to|in)|yourupload\.com|ok\.ru|streamwish\.to|mega\.nz|pixeldrain\.com|fembed2?\.com|feurl\.com|femax20\.com|byse\.(su|to|sx))(:[0-9]+)?/[^#]*$","i").isMatch(endpoint)
     end if
     if role = "media" or role = "anime-manifest" or role = "sample" or role = "audio-sample" or role = "sample-tail" or role = "sample-full" then return rpHdOnlineCdn(endpoint) <> ""
     return false
