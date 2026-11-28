@@ -5042,7 +5042,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
             exit while
         end if
         requestTimeoutMs = 20000
-        if role = "anime-manifest" then requestTimeoutMs = 7000
+        if role = "anime-manifest" then requestTimeoutMs = 4000
         if elapsedMs >= requestTimeoutMs
             answer.message = "La fuente HD tardó demasiado. Vuelve a intentar."
             if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=timeout elapsedMs="; elapsedMs
