@@ -2935,6 +2935,10 @@ function rpHdTaskAnimeAnikotoLookup(discovery as object, episodeNumber as intege
                 end if
             end if
         end for
+        rows = invalid
+        catalog = invalid
+        recent.body = ""
+        recent = invalid
         if seriesId <> "" then exit for
     end for
     if not CreateObject("roRegex","^[0-9]{1,12}$","").isMatch(seriesId)
@@ -2963,6 +2967,9 @@ function rpHdTaskAnimeAnikotoLookup(discovery as object, episodeNumber as intege
         print "[RokuPlus anime-anikoto] stage=series result=episodes-missing"
         return result
     end if
+    seriesPayload = invalid
+    seriesResponse.body = ""
+    seriesResponse = invalid
     for each episodeRow in episodeRows
         if type(episodeRow) = "roAssociativeArray"
             number = orbitInteger(episodeRow.number,9999)
@@ -3276,7 +3283,9 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
         if not search.ok then
             print "[RokuPlus latanime] search-query-failed title="; left(searchTerm,80)
         else
-            html = orbitText(search.body,2097152)
+            html = orbitText(search.body,524288)
+            search.body = ""
+            search = invalid
             lowerHtml = lcase(html)
             offset = 1
             while offset < len(html)
@@ -3324,6 +3333,8 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
                 end if
             end while
         end if
+        html = ""
+        lowerHtml = ""
         ' Continue through all known AniList title variants so a localized edition on a later query is not missed.
     end for
     if candidates.count() = 0
@@ -3399,7 +3410,9 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
         print "[RokuPlus anime-diagnostic] provider=latanime stage=anime-page status="; seriesDiagnosticStatus; " http="; seriesHttpStatus
         return failed
     end if
-    seriesHtml = orbitText(seriesPage.body,2097152)
+    seriesHtml = orbitText(seriesPage.body,524288)
+    seriesPage.body = ""
+    seriesPage = invalid
     seriesLower = lcase(seriesHtml)
     episodePath = ""
     offset = 1
@@ -3427,6 +3440,9 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
     end if
 
     episodeUrl = "https://latanime.org"+episodePath
+    seriesHtml = ""
+    seriesLower = ""
+    episodePath = ""
     rpHdTaskBeginSlice(2)
     episodePage = fetcher(episodeUrl,"latanime-page",seriesUrl)
     if episodePage.cancelled then return rpHdTaskFailure(failed,episodePage)
@@ -3438,13 +3454,20 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
         print "[RokuPlus anime-diagnostic] provider=latanime stage=episode-page status="; episodeDiagnosticStatus; " http="; episodeHttpStatus; " season="; seasonNumber; " episode="; episodeNumber
         return failed
     end if
-    embeds = rpHdTaskLatanimeEmbeds(orbitText(episodePage.body,2097152))
+    episodeHtml = orbitText(episodePage.body,524288)
+    episodePage.body = ""
+    episodePage = invalid
+    embeds = rpHdTaskLatanimeEmbeds(episodeHtml)
     if embeds.count() = 0
-        print "[RokuPlus latanime] embed-not-found episode="; episodePath; " page-bytes="; len(orbitText(episodePage.body,2097152)); " iframe="; instr(1,lcase(episodePage.body),"<iframe") > 0; " data-player="; instr(1,lcase(episodePage.body),"data-player") > 0
+        episodeLower = lcase(episodeHtml)
+        print "[RokuPlus latanime] embed-not-found episode="; episodeUrl; " page-bytes="; len(episodeHtml); " iframe="; instr(1,episodeLower,"<iframe") > 0; " data-player="; instr(1,episodeLower,"data-player") > 0
+        episodeLower = ""
+        episodeHtml = ""
         print "[RokuPlus anime-diagnostic] provider=latanime stage=servers status=no_server_entries episode_page=found"
         return failed
     end if
     print "[RokuPlus latanime] server-candidates="; embeds.count()
+    episodeHtml = ""
     print "[RokuPlus anime-diagnostic] provider=latanime stage=servers status=discovered count="; embeds.count()
     serverIndex = 0
     for each discoveredEmbed in embeds
@@ -4936,6 +4959,10 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     else if role = "sample-full"
         ' Diagnostic only: some provider first segments exceed 2 MiB.
         limit = 4194304
+    end if
+    ' Bound anime payloads without changing movie/series provider limits.
+    if role = "latanime-page" or role = "anime-megaplay-page" or role = "anime-anikoto-api" or role = "anime-megaplay-api"
+        limit = 524288
     end if
     transfer.enableEncodings(true)
     transfer.setUrl(endpoint)
