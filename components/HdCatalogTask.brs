@@ -4926,6 +4926,70 @@ function rpHdTaskSeasonPost(endpoint as string) as dynamic
     return {url:"https://www3.seriesmetro.net/wp-admin/admin-ajax.php",body:"action=action_select_season&post="+postId.toStr()+"&season="+season.toStr()}
 end function
 
+function rpHdTaskAnimeManifestHead(endpoint as string, referer as string, limit as integer) as object
+    answer = {ok:false,status:0,length:0,finalUrl:endpoint,message:"No se pudo verificar el tamaño del manifiesto."}
+    if not rpHdTaskAllowedUrl(endpoint,"anime-manifest") then return answer
+    if m.top.cancelRequested
+        answer.message = "Consulta cancelada."
+        return answer
+    end if
+    transfer = CreateObject("roUrlTransfer")
+    port = CreateObject("roMessagePort")
+    transfer.setMessagePort(port)
+    transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
+    transfer.enablePeerVerification(true)
+    transfer.enableHostVerification(true)
+    transfer.addHeader("User-Agent",rpHdTaskUserAgent())
+    transfer.addHeader("Accept","application/vnd.apple.mpegurl,application/x-mpegURL,text/plain,*/*")
+    if referer <> "" then transfer.addHeader("Referer",referer)
+    transfer.setUrl(endpoint)
+    print "[RokuPlus anime-manifest] stage=head-start host="; rpHdTaskSafeHost(endpoint)
+    started = transfer.asyncHead()
+    if not started
+        print "[RokuPlus anime-manifest] stage=head-start-failed"
+        return answer
+    end if
+    elapsed = CreateObject("roTimespan")
+    elapsed.mark()
+    finished = false
+    headers = {}
+    while not finished
+        if m.top.cancelRequested or rpHdTaskSliceExpired() then exit while
+        if elapsed.totalMilliseconds() >= 4000 then exit while
+        event = wait(50,port)
+        if type(event) = "roUrlEvent"
+            if event.getSourceIdentity() = transfer.getIdentity() and event.getInt() = 1
+                answer.status = event.getResponseCode()
+                headers = event.getResponseHeaders()
+                finished = true
+            end if
+        end if
+    end while
+    if not finished
+        transfer.asyncCancel()
+        answer.message = "El servidor no confirmó el tamaño del manifiesto."
+        print "[RokuPlus anime-manifest] stage=head-timeout ms="; elapsed.totalMilliseconds()
+        return answer
+    end if
+    answer.finalUrl = orbitText(transfer.getUrl(),4096)
+    if answer.finalUrl = "" then answer.finalUrl = endpoint
+    lengthText = rpHdTaskResponseHeader(headers,"content-length")
+    if answer.status >= 200 and answer.status < 300 and lengthText <> ""
+        declaredLength = val(lengthText)
+        if declaredLength > 0 and declaredLength <= limit
+            answer.length = declaredLength
+            answer.ok = rpHdOnlineCdn(answer.finalUrl) <> ""
+            if answer.ok then answer.message = ""
+        else
+            answer.message = "El manifiesto supera el tamaño permitido o no tiene longitud válida."
+        end if
+    else
+        answer.message = "El servidor no permite verificar el tamaño del manifiesto."
+    end if
+    print "[RokuPlus anime-manifest] stage=head-complete status="; answer.status; " length="; lengthText; " accepted="; answer.ok; " finalHost="; rpHdTaskSafeHost(answer.finalUrl)
+    return answer
+end function
+
 function rpHdTaskDownloadText(endpoint as string, role as string, referer as string) as object
     answer = {ok:false,cancelled:false,body:"",bytes:invalid,message:"No se pudo conectar con la fuente HD."}
     if not rpHdTaskAllowedUrl(endpoint,role)
@@ -4978,6 +5042,19 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     ' Bound anime payloads without changing movie/series provider limits.
     if role = "latanime-page" or role = "anime-megaplay-page" or role = "anime-anikoto-api" or role = "anime-megaplay-api"
         limit = 524288
+    end if
+    if role = "anime-manifest"
+        ' AsyncGetToString buffers the complete response. Only use it after a
+        ' successful HEAD confirms a small Content-Length.
+        head = rpHdTaskAnimeManifestHead(endpoint,referer,limit)
+        if not head.ok
+            answer.httpStatus = head.status
+            answer.httpContentLength = head.length
+            answer.httpFinalUrl = head.finalUrl
+            answer.message = head.message
+            print "[RokuPlus anime-manifest] stage=rejected-before-get status="; head.status; " reason="; head.message
+            return answer
+        end if
     end if
     transfer.enableEncodings(true)
     transfer.setUrl(endpoint)
