@@ -5003,8 +5003,11 @@ function rpHdTaskAnimeManifestHead(endpoint as string, referer as string, limit 
     if mimeSeparator > 0 then mimeType = left(mimeType,mimeSeparator - 1)
     allowedCdn = rpHdOnlineCdn(answer.finalUrl) <> ""
     if answer.status >= 200 and answer.status < 300 and allowedCdn
-        if mimeType = "video/mp4" or mimeType = "video/x-m4v"
-            ' A large MP4 is a direct stream, not an HLS manifest. Never GET it here.
+        explicitMp4Url = CreateObject("roRegex","\\.(mp4|m4v)(\\?[^#]*)?$","i").isMatch(endpoint)
+        if mimeType = "video/mp4" or mimeType = "video/x-m4v" or (mimeType = "application/octet-stream" and explicitMp4Url)
+            ' Some MP4 CDNs label explicit .mp4 URLs as octet-stream. Trust the
+            ' extension only because the embed extractor already validates it.
+            ' A large MP4 is a direct stream, never a manifest to GET into memory.
             answer.directMedia = true
             answer.ok = true
             if lengthText <> "" then answer.length = val(lengthText)
