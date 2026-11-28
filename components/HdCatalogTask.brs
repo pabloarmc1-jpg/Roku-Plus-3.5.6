@@ -1514,6 +1514,8 @@ function rpHdTaskResolveEmbeds(embeds as object, provider as string, answer as o
                         if masterUrl = "" then masterUrl = rpHdTaskAnimeLiteralMediaUrl(yourUploadResponse.body,yourUploadIframe)
                         print "[RokuPlus anime-iframe] host=yourupload.com status=loaded media="; (masterUrl <> "")
                         if animeDiagnostic then rpHdTaskAnimePageProbe(yourUploadResponse.body,"yourupload.com")
+                        ' Release the HTML as soon as its media URL has been extracted.
+                        if masterUrl <> "" then yourUploadResponse.body = ""
                     else
                         print "[RokuPlus anime-iframe] host=yourupload.com status=request-failed http="; orbitInteger(yourUploadResponse.httpStatus,9999)
                     end if
@@ -1628,10 +1630,16 @@ function rpHdTaskResolveEmbeds(embeds as object, provider as string, answer as o
                     return answer
                 end if
                 print "[RokuPlus anime-embed] host="; embedHost; " next=manifest-fetch"
-                response = fetcher(masterUrl,"media",mediaReferer)
+                ' The embed HTML is no longer needed; drop it before allocating the HLS response.
+                response.body = ""
+                manifestRole = "media"
+                if animeDiagnostic then manifestRole = "anime-manifest"
+                response = fetcher(masterUrl,manifestRole,mediaReferer)
                 if response.cancelled then return rpHdTaskFailure(answer,response)
                 if response.ok
                     master = rpHdOnlineMaster(response.body,masterUrl)
+                    ' The parsed master object now owns the small metadata we need.
+                    response.body = ""
                     answer.subtitleTracks = master.subtitleTracks
                     ' VOE/JWPlayer publishes subtitle files beside the embed, not in its HLS master.
                     ' HAR confirms the public naming convention: /vtt/{embed-id}_es.srt and _en.srt.
@@ -4903,7 +4911,7 @@ function rpHdTaskAllowedUrl(endpoint as string, role as string) as boolean
         if CreateObject("roRegex","^https://arianathankspecial\.com/e/[a-z0-9]{8,20}/?$","i").isMatch(endpoint) then return true
         return CreateObject("roRegex","^https://([a-z0-9-]+\.)*(mixdrop\.(co|to|ag|bz)|mxdrop\.to|doodstream\.(com|co|net)|dood\.(to|so|la|li|ws|pm)|mp4upload\.(com|net)|filemoon\.(sx|to|in)|yourupload\.com|ok\.ru|fembed2?\.com|feurl\.com|femax20\.com|byse\.(su|to|sx))(:[0-9]+)?/[^#]*$","i").isMatch(endpoint)
     end if
-    if role = "media" or role = "sample" or role = "audio-sample" or role = "sample-tail" or role = "sample-full" then return rpHdOnlineCdn(endpoint) <> ""
+    if role = "media" or role = "anime-manifest" or role = "sample" or role = "audio-sample" or role = "sample-tail" or role = "sample-full" then return rpHdOnlineCdn(endpoint) <> ""
     return false
 end function
 
@@ -4953,6 +4961,9 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     if role = "sample" or role = "audio-sample"
         transfer.addHeader("Range","bytes=0-65535")
         limit = 131072
+    else if role = "anime-manifest"
+        ' HLS master playlists are text metadata, not media segments.
+        limit = 524288
     else if role = "sample-tail"
         transfer.addHeader("Range","bytes=-65612")
         limit = 65612
@@ -5081,7 +5092,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         answer.message = "La fuente redirigió a un dominio no permitido."
         print "[RokuPlus http] role=embed redirect_rejected=1 finalHost="; rpHdTaskSafeHost(answer.httpFinalUrl)
     end if
-    if (role = "media" or role = "sample" or role = "audio-sample" or role = "sample-tail" or role = "sample-full") and rpHdOnlineCdn(answer.httpFinalUrl) = ""
+    if (role = "media" or role = "anime-manifest" or role = "sample" or role = "audio-sample" or role = "sample-tail" or role = "sample-full") and rpHdOnlineCdn(answer.httpFinalUrl) = ""
         redirectAllowed = false
         answer.message = "El CDN multimedia redirigió a un dominio no permitido."
         print "[RokuPlus http] role=media redirect_rejected=1 finalHost="; rpHdTaskSafeHost(answer.httpFinalUrl)
