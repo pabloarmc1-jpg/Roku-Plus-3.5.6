@@ -1452,7 +1452,8 @@ function rpHdTaskResolveEmbeds(embeds as object, provider as string, answer as o
     embedOffset = 0
     if count > 0 then embedOffset = retry mod count
     if embedReferer = "" then embedReferer = rpHdTaskProviderReferer(provider)
-    if animeDiagnostic and count > 0 then rpHdTaskAnimeServerPreflight(embeds,provider,fetcher,embedReferer,count)
+    if animeDiagnostic and count > 0 and provider <> "latanime" then rpHdTaskAnimeServerPreflight(embeds,provider,fetcher,embedReferer,count)
+    if animeDiagnostic and count > 0 and provider = "latanime" then print "[RokuPlus anime-diagnostic] stage=server-preflight skipped=memory-safe-sequential-resolution"
     for i = 0 to count-1
         embedIndex = (i+embedOffset) mod count
         embed = embeds[embedIndex]
