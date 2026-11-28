@@ -2079,8 +2079,7 @@ end function
 
 ' Global discovery is independent from the playback providers. Cinemeta supplies
 ' searchable movie/series metadata; provider catalogs are queried only after Play.
-' AniList adds anime-specific titles and alternate-language metadata to global search.
-' Results keep their AniList identity; playback still resolves through installed providers.
+' Latanime supplies anime-specific catalog titles, language editions and episode pages.
 
 
 
@@ -2239,15 +2238,8 @@ function rpHdTaskFindSource(request as object, answer as object, fetcher as dyna
         discovery = {
             kind:"series",title:seriesTitle,year:orbitText(item.year,32)
             imdbId:orbitText(item.seriesImdbId,40),searchQuery:orbitText(item.seriesSearchQuery,200)
-            genres:discoveryGenres, anilistId:orbitText(item.anilistId,20)
+            genres:discoveryGenres
         }
-        ' Recover AniList identity from the canonical episode ID if a UI copy dropped the field.
-        animeIdentity = orbitInteger(item.anilistId,99999999)
-        if animeIdentity < 1
-            identityMatch = CreateObject("roRegex","^anilist-([0-9]{1,10})(-S[0-9]+E[0-9]+)?$","i").match(orbitText(item.id,180))
-            if identityMatch.count() >= 2 then animeIdentity = orbitInteger(identityMatch[1],99999999)
-        end if
-        if animeIdentity > 0 then discovery.anilistId = animeIdentity.toStr()
         if type(item.seriesAliases) = "roArray" then discovery.aliases = item.seriesAliases
     end if
     if kind <> "movie" and kind <> "series"
@@ -2339,10 +2331,8 @@ function rpHdTaskFindSource(request as object, answer as object, fetcher as dyna
     searchQueries = rpHdTaskAppendUniqueSearchQuery(searchQueries,cinemetaTitle)
     if type(discovery.aliases) = "roArray"
         if isAnimeItem
-            ' AniList aliases may be localized in unrelated languages (e.g. Indonesian).
-            ' Searching every alias creates false matches; anime discovery uses the
-            ' canonical title and explicit searchQuery until language-tagged aliases
-            ' are available in the metadata model.
+            ' Latanime provides a canonical title and a specific language edition.
+            ' Do not search unrelated aliases from other metadata providers.
             print "[RokuPlus anime-alias] policy=canonical-only aliases-skipped="; discovery.aliases.count()
         else
             for each alternateTitle in discovery.aliases
@@ -2410,18 +2400,15 @@ function rpHdTaskFindSource(request as object, answer as object, fetcher as dyna
     end if
 
     ' Non-anime episodes continue through the established movie/series provider list.
-    ' try a bounded set of AniList aliases at each provider; exact title/year
+    ' try a bounded set of exact title variants at each provider; exact title/year
     ' and season/episode checks still decide whether a match is accepted.
     if isEpisode
         episodeQueries = []
-        ' AniList anime records carry romaji, English, native and user-preferred
-        ' aliases. Try a small bounded set against each compatible anime source
-        ' instead of searching only the primary display title.
+        ' Anime episode records retain the Latanime series title for exact source matching.
         rpHdTaskAppendUniqueSearchQuery(episodeQueries,cinemetaTitle)
         if episodeQueries.count() = 0 then rpHdTaskAppendUniqueSearchQuery(episodeQueries,originalQuery)
         if isAnimeItem and type(discovery.aliases) = "roArray"
-            ' Do not query untagged AniList aliases: they may belong to unrelated
-            ' languages and produce false positives (e.g. Indonesian aliases).
+            ' Do not query unverified alternate titles; they may produce false positives.
             print "[RokuPlus anime-alias] episode-policy=canonical-only aliases-skipped="; discovery.aliases.count()
         end if
         searchQueries = episodeQueries
@@ -3005,8 +2992,7 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
     if title = "" then return failed
     transfer = CreateObject("roUrlTransfer")
 
-    ' AniList can expose the English, romaji, native and alternate titles.
-    ' Search a few aliases because Latanime commonly indexes the romaji title.
+    ' Search the exact Latanime title; its directory entries include the language edition.
     wantedKeys = []
     searchTerms = []
     titleKey = rpHdTaskLatanimeTitleKey(title)
@@ -3071,7 +3057,7 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
                             for each wantedKey in wantedKeys
                                 if candidateKey <> "" and candidateKey = wantedKey then titleMatches = true
                             end for
-                            ' Keep a compact audit trail while tuning AniList-to-Latanime title mapping.
+                            ' Keep a compact audit trail while validating Latanime title matches.
                             print "[RokuPlus latanime] candidate title="; left(cardTitle,100); " key="; left(candidateKey,100); " slug="; left(slug,100); " exact="; titleMatches
                             if titleMatches
                                 language = rpHdTaskLatanimeLanguage(cardTitle+" "+slug+" "+rpHdTvmazeText(card))
@@ -3093,7 +3079,7 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
         end if
         html = ""
         lowerHtml = ""
-        ' Continue through all known AniList title variants so a localized edition on a later query is not missed.
+        ' Continue through the exact title query before selecting a language edition.
     end for
     if candidates.count() = 0
         print "[RokuPlus latanime] search=no-exact-title title="; left(title,100)
