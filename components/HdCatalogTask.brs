@@ -4291,7 +4291,7 @@ function rpHdTaskAllowedUrl(endpoint as string, role as string) as boolean
         return CreateObject("roRegex","^https://anikotoapi\.site/(recent-anime\?page=[1-8]&per_page=40|series/[0-9]{1,12})$","i").isMatch(endpoint)
     end if
     if role = "anime-anikoto-meta"
-        return CreateObject("roRegex","^https://anikototvapi\.vercel\.app/api/search\?keyword=[A-Za-z0-9%._~!*'()+-]{1,240}$","i").isMatch(endpoint)
+        return CreateObject("roRegex","^https://anikototvapi\.vercel\.app/api/(search\?keyword=[A-Za-z0-9%._~!*'()+-]{1,240}|info\?id=[A-Za-z0-9-]{1,180})$","i").isMatch(endpoint)
     end if
     if role = "anime-megaplay-page"
         return CreateObject("roRegex","^https://(www\.)?megaplay\.buzz/stream/(ani/[0-9]{1,10}/[0-9]{1,4}|s-2/[0-9]{1,12})/sub$","i").isMatch(endpoint)
@@ -4796,6 +4796,55 @@ function rpHdTaskEnrichAnimeFromAnikoto(item as object, fetcher as dynamic) as b
         candidateDescription = orbitText(selected.description,12000)
         if candidateDescription = "" then candidateDescription = orbitText(selected.synopsis,12000)
         if candidateDescription <> "" then item.description = candidateDescription : changed = true
+    end if
+    ' The search index is intentionally lightweight. Request the detail record
+    ' only when useful fields are still missing, and verify its title again.
+    needsDetail = orbitText(item.description,12000) = "" or orbitText(item.background,2048) = "" or orbitText(item.year,16) = "" or type(item.genres) <> "roArray" or item.genres.count() = 0
+    detailSlug = orbitText(selected.slug,220)
+    slashAt = instr(1,detailSlug,"/")
+    if slashAt > 0 then detailSlug = left(detailSlug,slashAt-1)
+    if needsDetail and CreateObject("roRegex","^[a-z0-9-]{1,180}$","i").isMatch(detailSlug) and not rpHdTaskSliceExpired()
+        detailUrl = "https://anikototvapi.vercel.app/api/info?id="+detailSlug
+        detailResponse = fetcher(detailUrl,"anime-anikoto-meta","https://anikototvapi.vercel.app/")
+        if detailResponse.ok and not detailResponse.cancelled
+            detailPayload = ParseJson(detailResponse.body)
+            if type(detailPayload) = "roAssociativeArray" and detailPayload.success = true and type(detailPayload.results) = "roAssociativeArray"
+                detail = detailPayload.results
+                detailKey = rpHdTaskLatanimeTitleKey(detail.title)
+                if detailKey = targetKey
+                    if orbitText(item.description,12000) = ""
+                        detailDescription = orbitText(detail.synopsis,12000)
+                        if detailDescription <> "" then item.description = detailDescription : changed = true
+                    end if
+                    if orbitText(item.background,2048) = ""
+                        detailBackground = orbitText(detail.backgroundImage,2048)
+                        if left(lcase(detailBackground),8) = "https://" and instr(1,lcase(detailBackground),"anikototvapi.vercel.app") = 0
+                            item.background = detailBackground
+                            if orbitText(item.poster,2048) = "" then item.poster = detailBackground
+                            changed = true
+                        end if
+                    end if
+                    if orbitText(item.year,16) = ""
+                        detailYear = rpHdTaskCinemetaYear(detail.premiered+" "+detail.aired)
+                        if detailYear <> "" then item.year = detailYear : changed = true
+                    end if
+                    if (type(item.genres) <> "roArray" or item.genres.count() = 0) and type(detail.genres) = "roArray"
+                        item.genres = []
+                        for each detailGenre in detail.genres
+                            if GetInterface(detailGenre,"ifString") <> invalid and detailGenre.trim() <> ""
+                                item.genres.push(lcase(detailGenre.trim()))
+                                changed = true
+                            end if
+                        end for
+                    end if
+                    print "[RokuPlus anime-metadata] provider=anikoto detail=verified title="; left(orbitText(detail.title,90),90)
+                else
+                    print "[RokuPlus anime-metadata] provider=anikoto detail=rejected reason=title_mismatch"
+                end if
+            end if
+        else
+            print "[RokuPlus anime-metadata] provider=anikoto detail=unavailable"
+        end if
     end if
     if changed then item.animeMetadataSources = ["Latanime","Anikoto"]
     print "[RokuPlus anime-metadata] provider=anikoto result=matched changed="; changed; " title="; left(title,90)
