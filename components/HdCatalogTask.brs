@@ -1353,6 +1353,44 @@ function rpHdTaskAnimeValidateLiteralMedia(rawValue as dynamic, baseUrl as strin
     return rpHdOnlineCdn(candidate)
 end function
 
+' YourUpload's public watch page wraps its player in one same-host /embed/<id> iframe.
+' Follow exactly one validated iframe; do not recurse through arbitrary frames or execute scripts.
+function rpHdTaskYourUploadIframeUrl(html as dynamic, baseUrl as dynamic) as string
+    page = orbitText(html,524288)
+    base = orbitText(baseUrl,4096)
+    if page = "" or not CreateObject("roRegex","^https://(www\\.)?yourupload\\.com/","i").isMatch(base) then return ""
+    lowerPage = lcase(page)
+    if instr(1,lowerPage,"captcha") > 0 or instr(1,lowerPage,"verify you are human") > 0 or instr(1,lowerPage,"challenge-platform") > 0 then return ""
+    originMatch = CreateObject("roRegex","^(https://(www\\.)?yourupload\\.com)","i").match(base)
+    if originMatch.count() < 2 then return ""
+    origin = originMatch[1]
+    iframeRegex = CreateObject("roRegex","<iframe[^>]*>","i")
+    srcRegex = CreateObject("roRegex","src\\s*=\\s*["+chr(34)+"']([^"+chr(34)+"']+)["+chr(34)+"']","i")
+    searchPage = page
+    attempts = 0
+    while searchPage <> "" and attempts < 12
+        iframeMatch = iframeRegex.match(searchPage)
+        if iframeMatch.count() < 1 then exit while
+        tag = iframeMatch[0]
+        tagPosition = instr(1,searchPage,tag)
+        if tagPosition < 1 then exit while
+        searchPage = mid(searchPage,tagPosition+len(tag))
+        attempts++
+        srcMatch = srcRegex.match(tag)
+        if srcMatch.count() < 2 then continue while
+        candidate = orbitText(srcMatch[1],2048).trim()
+        candidate = CreateObject("roRegex","&amp;","i").Replace(candidate,"&")
+        candidate = CreateObject("roRegex","\\/","i").Replace(candidate,"/")
+        if left(candidate,2) = "//" then candidate = "https:"+candidate
+        if left(candidate,1) = "/" then candidate = origin+candidate
+        if not CreateObject("roRegex","^https://(www\\.)?yourupload\\.com/embed/[A-Za-z0-9_-]{5,64}/?$","i").isMatch(candidate) then continue while
+        if rpHdTaskSafeHost(candidate) <> rpHdTaskSafeHost(base) then continue while
+        print "[RokuPlus anime-iframe] host=yourupload.com path=validated-embed"
+        return candidate
+    end while
+    return ""
+end function
+
 function rpHdTaskLatanimeIframeUrl(html as dynamic, currentUrl as dynamic) as string
     page = orbitText(html,524288)
     if page = "" then return ""
@@ -1458,6 +1496,26 @@ function rpHdTaskResolveEmbeds(embeds as object, provider as string, answer as o
                 masterUrl = rpHdTaskDoodMediaUrl(embed.url,response.body,fetcher)
             end if
             voeEmbedPage = instr(1,lcase(embed.url),"voe.sx") > 0 or instr(1,lcase(embed.url),"arianathankspecial.com") > 0
+            ' YourUpload exposes its public JWPlayer configuration in one same-host embed page.
+            ' Follow only the exact /embed/<id> path once; no arbitrary iframe recursion or JS execution.
+            if masterUrl = "" and instr(1,embedHost,"yourupload.com") > 0
+                yourUploadIframe = rpHdTaskYourUploadIframeUrl(response.body,embed.url)
+                if yourUploadIframe <> ""
+                    yourUploadResponse = fetcher(yourUploadIframe,"embed",embed.url)
+                    if yourUploadResponse.cancelled then return rpHdTaskFailure(answer,yourUploadResponse)
+                    if yourUploadResponse.ok
+                        mediaReferer = yourUploadIframe
+                        if orbitText(yourUploadResponse.httpFinalUrl,4096) <> "" then mediaReferer = yourUploadResponse.httpFinalUrl
+                        masterUrl = rpHdOnlineMediaUrl(yourUploadResponse.body)
+                        if masterUrl = "" then masterUrl = rpHdOnlineHostMediaUrl(yourUploadResponse.body)
+                        if masterUrl = "" then masterUrl = rpHdTaskAnimeLiteralMediaUrl(yourUploadResponse.body,yourUploadIframe)
+                        print "[RokuPlus anime-iframe] host=yourupload.com status=loaded media="; (masterUrl <> "")
+                        if animeDiagnostic then rpHdTaskAnimePageProbe(yourUploadResponse.body,"yourupload.com")
+                    else
+                        print "[RokuPlus anime-iframe] host=yourupload.com status=request-failed http="; orbitInteger(yourUploadResponse.httpStatus,9999)
+                    end if
+                end if
+            end if
             ' Latanime mirrors may wrap the player in one additional iframe.
             ' Follow only a known video-host iframe, and never a verification/ad challenge.
             if masterUrl = "" and provider = "latanime"
