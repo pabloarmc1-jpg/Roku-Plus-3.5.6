@@ -5023,7 +5023,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     end if
     if not started
         print "[RokuPlus http] role="; role; " host="; rpHdTaskSafeHost(endpoint); " started=false"
-        files.delete(filename)
+        if usesFile then files.delete(filename)
         if requestFile <> "" then files.delete(requestFile)
         return answer
     end if
@@ -5058,7 +5058,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
             if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=timeout elapsedMs="; elapsedMs
             exit while
         end if
-        if rpHdTaskFileSize(files.stat(filename)) > limit
+        if role <> "anime-manifest" and rpHdTaskFileSize(files.stat(filename)) > limit
             answer.message = "La respuesta HD supera el límite permitido."
             exit while
         end if
