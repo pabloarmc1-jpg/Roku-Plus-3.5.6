@@ -273,6 +273,7 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
         itemIsAnime = (request.item.doesExist("isAnime") and request.item.isAnime = true) or (request.item.doesExist("catalogCategory") and lcase(orbitText(request.item.catalogCategory,24)) = "anime")
         if itemIsAnime or orbitText(request.item.discoverySource,32) = "latanime"
             answer.item = request.item
+            rpHdTaskEnrichAnimeFromAnikoto(answer.item,fetcher)
             answer.item.discoverySource = "latanime"
             answer.item.catalogCategory = "anime"
             answer.item.isAnime = true
@@ -4289,6 +4290,9 @@ function rpHdTaskAllowedUrl(endpoint as string, role as string) as boolean
     if role = "anime-anikoto-api"
         return CreateObject("roRegex","^https://anikotoapi\.site/(recent-anime\?page=[1-8]&per_page=40|series/[0-9]{1,12})$","i").isMatch(endpoint)
     end if
+    if role = "anime-anikoto-meta"
+        return CreateObject("roRegex","^https://anikototvapi\.vercel\.app/api/search\?keyword=[A-Za-z0-9%._~!*'()+-]{1,240}$","i").isMatch(endpoint)
+    end if
     if role = "anime-megaplay-page"
         return CreateObject("roRegex","^https://(www\.)?megaplay\.buzz/stream/(ani/[0-9]{1,10}/[0-9]{1,4}|s-2/[0-9]{1,12})/sub$","i").isMatch(endpoint)
     end if
@@ -4422,7 +4426,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     transfer.enablePeerVerification(true)
     transfer.enableHostVerification(true)
     transfer.addHeader("User-Agent",rpHdTaskUserAgent())
-    if role = "api" or role = "tvmaze" or role = "cinemeta" or role = "translate" or role = "anime-megaplay-api" or role = "anime-anikoto-api"
+    if role = "api" or role = "tvmaze" or role = "cinemeta" or role = "translate" or role = "anime-megaplay-api" or role = "anime-anikoto-api" or role = "anime-anikoto-meta"
         transfer.addHeader("Accept","application/json")
         if referer = "" and instr(1,endpoint,"https://cinehax.org/api/rest/v1/") = 1 then referer = "https://cinehax.org/"
     end if
@@ -4453,7 +4457,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         ' Latanime episode pages can contain a large player/server list. Keep a
         ' dedicated ceiling below 1 MiB; the response is streamed to a temp file.
         limit = 786432
-    else if role = "anime-megaplay-page" or role = "anime-anikoto-api" or role = "anime-megaplay-api"
+    else if role = "anime-megaplay-page" or role = "anime-anikoto-api" or role = "anime-megaplay-api" or role = "anime-anikoto-meta"
         limit = 524288
     end if
     if role = "anime-manifest"
@@ -4610,6 +4614,11 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         answer.message = "Latanime redirigió a un dominio no permitido."
         print "[RokuPlus latanime] redirect_rejected=1 host="; rpHdTaskSafeHost(answer.httpFinalUrl)
     end if
+    if role = "anime-anikoto-meta" and not rpHdTaskAllowedUrl(answer.httpFinalUrl,"anime-anikoto-meta")
+        redirectAllowed = false
+        answer.message = "Anikoto redirigió la búsqueda a un dominio no permitido."
+        print "[RokuPlus anime-metadata] provider=anikoto redirect_rejected=1 host="; rpHdTaskSafeHost(answer.httpFinalUrl)
+    end if
     if role = "anime-megaplay-page" and not rpHdTaskAllowedUrl(answer.httpFinalUrl,"anime-megaplay-page")
         redirectAllowed = false
         answer.message = "MegaPlay redirigió la página a un dominio no permitido."
@@ -4722,6 +4731,77 @@ end function
 
 
 ' Latanime is the temporary single source of truth for anime catalog and episode lists.
+
+' Enrich anime metadata from Anikoto only on a unique exact title match.
+' Existing Latanime fields always win; seasons and episodes are never copied.
+function rpHdTaskEnrichAnimeFromAnikoto(item as object, fetcher as dynamic) as boolean
+    title = orbitText(item.title,240).trim()
+    if title = "" then return false
+    transfer = CreateObject("roUrlTransfer")
+    endpoint = "https://anikototvapi.vercel.app/api/search?keyword="+transfer.escape(title)
+    response = fetcher(endpoint,"anime-anikoto-meta","https://anikototvapi.vercel.app/")
+    if response.cancelled then return false
+    if not response.ok
+        print "[RokuPlus anime-metadata] provider=anikoto result=request_failed status="; orbitInteger(response.httpStatus,9999)
+        return false
+    end if
+    payload = ParseJson(response.body)
+    if type(payload) <> "roAssociativeArray" or payload.success <> true or type(payload.results) <> "roAssociativeArray" or type(payload.results.data) <> "roArray"
+        print "[RokuPlus anime-metadata] provider=anikoto result=invalid_json title="; left(title,90)
+        return false
+    end if
+    targetKey = rpHdTaskLatanimeTitleKey(title)
+    selected = invalid
+    exactCount = 0
+    for each candidate in payload.results.data
+        if type(candidate) = "roAssociativeArray"
+            candidateKey = rpHdTaskLatanimeTitleKey(candidate.title)
+            if candidateKey <> "" and candidateKey = targetKey
+                selected = candidate
+                exactCount++
+            end if
+        end if
+    end for
+    if exactCount <> 1
+        reason = "no_exact_match"
+        if exactCount > 1 then reason = "ambiguous_exact_match"
+        print "[RokuPlus anime-metadata] provider=anikoto result="; reason; " matches="; exactCount; " title="; left(title,90)
+        return false
+    end if
+    changed = false
+    poster = orbitText(item.poster,2048)
+    if poster = "" then poster = orbitText(item.background,2048)
+    if poster = ""
+        candidatePoster = orbitText(selected.poster,2048)
+        if left(lcase(candidatePoster),8) = "https://" and instr(1,lcase(candidatePoster),"anikototvapi.vercel.app") = 0
+            item.poster = candidatePoster
+            item.background = candidatePoster
+            changed = true
+        end if
+    end if
+    if type(item.genres) <> "roArray" then item.genres = []
+    if item.genres.count() = 0 and type(selected.genres) = "roArray"
+        for each genre in selected.genres
+            if GetInterface(genre,"ifString") <> invalid and genre.trim() <> ""
+                item.genres.push(lcase(genre.trim()))
+                changed = true
+            end if
+        end for
+    end if
+    if orbitText(item.year,16) = ""
+        candidateYear = rpHdTaskCinemetaYear(selected.year)
+        if candidateYear <> "" then item.year = candidateYear : changed = true
+    end if
+    if orbitText(item.description,12000) = ""
+        candidateDescription = orbitText(selected.description,12000)
+        if candidateDescription = "" then candidateDescription = orbitText(selected.synopsis,12000)
+        if candidateDescription <> "" then item.description = candidateDescription : changed = true
+    end if
+    if changed then item.animeMetadataSources = ["Latanime","Anikoto"]
+    print "[RokuPlus anime-metadata] provider=anikoto result=matched changed="; changed; " title="; left(title,90)
+    return changed
+end function
+
 function rpHdTaskLatanimeSearch(query as string, fetcher as dynamic) as object
     transfer = CreateObject("roUrlTransfer")
     endpoint = "https://latanime.org/buscar?q="+transfer.escape(query)
