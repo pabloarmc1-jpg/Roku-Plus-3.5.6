@@ -248,11 +248,7 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
     if operation = "anime-search"
         animeQuery = rpHdOnlineSearchQuery(request.query)
         if animeQuery = "" then return answer
-        animeResults = rpHdTaskAniListSearch(animeQuery,fetcher)
-        if animeResults.count() = 0
-            translatedAnimeQuery = rpHdTaskTranslateAnimeTitle(animeQuery,fetcher)
-            if translatedAnimeQuery <> "" then animeResults = rpHdTaskAniListSearch(translatedAnimeQuery,fetcher)
-        end if
+        animeResults = rpHdTaskLatanimeSearch(animeQuery,fetcher)
         answer.items = animeResults
         answer.ok = animeResults.count() > 0
         answer.hasMore = false
@@ -260,8 +256,8 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
         answer.total = animeResults.count()
         answer.totalKnown = true
         answer.message = ""
-        if not answer.ok then answer.message = "AniList no encontró resultados para este anime."
-        print "[RokuPlus anime-search] source=anilist query="; animeQuery; " results="; animeResults.count()
+        if not answer.ok then answer.message = "Latanime no encontró resultados para este anime."
+        print "[RokuPlus anime-search] source=latanime query="; animeQuery; " results="; animeResults.count()
         return answer
     end if
     if operation = "find-source"
@@ -271,13 +267,13 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
         return rpHdTaskCinemetaBrowseCatalog(request,answer,fetcher)
     end if
     if operation = "anime-catalog"
-        return rpHdTaskAniListCatalog(request,answer,fetcher)
+        return rpHdTaskLatanimeCatalog(request,answer,fetcher)
     end if
     if operation = "meta" and type(request.item) = "roAssociativeArray"
         itemIsAnime = (request.item.doesExist("isAnime") and request.item.isAnime = true) or (request.item.doesExist("catalogCategory") and lcase(orbitText(request.item.catalogCategory,24)) = "anime")
-        if itemIsAnime or orbitText(request.item.discoverySource,32) = "anilist"
+        if itemIsAnime or orbitText(request.item.discoverySource,32) = "latanime"
             answer.item = request.item
-            answer.item.discoverySource = "anilist"
+            answer.item.discoverySource = "latanime"
             answer.item.catalogCategory = "anime"
             answer.item.isAnime = true
             answer.ok = true
@@ -297,33 +293,8 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
             return rpHdCinemetaEnrichAnswer(answer,request,fetcher)
         end if
     end if
-    if operation = "episodes" and type(request.item) = "roAssociativeArray" and orbitText(request.item.discoverySource,32) = "anilist"
-        animeItem = request.item
-        animeEpisodes = []
-        totalEpisodes = orbitInteger(animeItem.episodeCount,9999)
-        if totalEpisodes < 1
-            answer.message = "AniList no informa el total de episodios. La lista real debe cargarse desde la fuente de episodios."
-            print "[RokuPlus anime-episodes] result=episode-count-unknown title="; left(orbitText(animeItem.title,120),120)
-            return answer
-        end if
-        for episodeIndex = 1 to totalEpisodes
-            animeEpisodes.push({
-                id:"anilist-"+orbitText(animeItem.anilistId,20)+"-S1E"+episodeIndex.toStr()
-                kind:"episode", provider:"all", discoverySource:"anilist", anilistId:orbitText(animeItem.anilistId,20)
-                catalogCategory:"anime", isAnime:true
-                title:"Episodio "+episodeIndex.toStr(), seriesTitle:animeItem.title
-                seriesSearchQuery:orbitText(animeItem.searchQuery,200), seriesAliases:animeItem.aliases, season:1
-                episode:episodeIndex, year:orbitText(animeItem.year,12)
-                seriesImdbId:"", genres:animeItem.genres
-            })
-        end for
-        answer.seasons = [{number:1,episodes:animeEpisodes,loaded:true}]
-        answer.seasonNumbers = [1]
-        answer.season = 1
-        answer.ok = true
-        answer.message = ""
-        print "[RokuPlus anime-episodes] source=anilist title="; left(orbitText(animeItem.title,120),120); " episodes="; totalEpisodes
-        return answer
+    if operation = "episodes" and type(request.item) = "roAssociativeArray" and orbitText(request.item.discoverySource,32) = "latanime"
+        return rpHdTaskLatanimeEpisodes(request,answer,fetcher)
     end if
     if operation = "catalog"
         if kind <> "movie" and kind <> "series" then return answer
@@ -398,33 +369,6 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
         return rpHdTvmazeEnrichAnswer(answer,request,fetcher)
     else if operation = "episodes"
         if item.kind <> "series" then return answer
-        if orbitText(item.discoverySource,32) = "anilist"
-            answer.seasons = []
-            animeEpisodes = []
-            totalEpisodes = orbitInteger(item.episodeCount,9999)
-            if totalEpisodes < 1
-                answer.message = "AniList no informa el total de episodios. La lista real debe cargarse desde la fuente de episodios."
-                print "[RokuPlus anime-episodes] result=episode-count-unknown title="; left(orbitText(item.title,120),120)
-                return answer
-            end if
-            for episodeIndex = 1 to totalEpisodes
-                animeEpisodes.push({
-                    id:"anilist-"+orbitText(item.anilistId,20)+"-S1E"+episodeIndex.toStr()
-                    kind:"episode", provider:"all", discoverySource:"anilist", anilistId:orbitText(item.anilistId,20)
-                    catalogCategory:"anime", isAnime:true
-                    title:"Episodio "+episodeIndex.toStr(), seriesTitle:item.title
-                    seriesSearchQuery:orbitText(item.searchQuery,200), season:1
-                    episode:episodeIndex, year:orbitText(item.year,12)
-                    seriesImdbId:"", genres:item.genres
-                })
-            end for
-            answer.seasons = [{number:1,episodes:animeEpisodes,loaded:true}]
-            answer.seasonNumbers = [1]
-            answer.season = 1
-            answer.ok = true
-            answer.message = ""
-            return answer
-        end if
         season = orbitInteger(request.season,999,1)
         if season < 0 then season = 1
         loaded = rpHdTaskLoadEpisodes(item,season,fetcher)
@@ -5386,3 +5330,206 @@ function rpHdTaskArray(value as dynamic) as object
     if type(value) = "roArray" then return value
     return []
 end function
+
+
+' Latanime is the temporary single source of truth for anime catalog and episode lists.
+function rpHdTaskLatanimeSearch(query as string, fetcher as dynamic) as object
+    transfer = CreateObject("roUrlTransfer")
+    endpoint = "https://latanime.org/buscar?q="+transfer.escape(query)
+    return rpHdTaskLatanimeParseCatalogPage(endpoint,query,0,fetcher)
+end function
+
+function rpHdTaskLatanimeCatalog(request as object, answer as object, fetcher as dynamic) as object
+    page = (orbitInteger(request.skip,200000) \ 30)+1
+    endpoint = "https://latanime.org/animes?page="+page.toStr()
+    query = orbitText(request.query,100)
+    parsed = rpHdTaskLatanimeParseCatalogPage(endpoint,query,page,fetcher)
+    if not parsed.ok then return rpHdTaskFailure(answer,parsed)
+    answer.items = parsed.items
+    answer.ok = true
+    answer.message = ""
+    answer.hasMore = parsed.hasMore
+    answer.nextSkip = parsed.nextSkip
+    answer.total = parsed.items.count()
+    answer.totalKnown = false
+    print "[RokuPlus anime-catalog] source=latanime page="; page; " results="; answer.items.count(); " hasMore="; answer.hasMore
+    return answer
+end function
+
+function rpHdTaskLatanimeParseCatalogPage(url as string, query as string, page as integer, fetcher as dynamic) as object
+    result = {ok:false,cancelled:false,items:[],hasMore:false,nextSkip:0,message:"Latanime no pudo cargar el catálogo."}
+    response = fetcher(url,"latanime-page","https://latanime.org/")
+    if response.cancelled then return rpHdTaskFailure(result,response)
+    if not response.ok
+        print "[RokuPlus latanime-catalog] result=http-error status="; orbitInteger(response.httpStatus,9999)
+        return result
+    end if
+    html = orbitText(response.body,786432)
+    response.body = ""
+    response = invalid
+    lowerHtml = lcase(html)
+    offset = 1
+    while offset < len(html) and result.items.count() < 60
+        found = instr(offset,lowerHtml,"/anime/")
+        if found = 0 then exit while
+        quoteEnd = instr(found,html,chr(34))
+        singleEnd = instr(found,html,"'")
+        if quoteEnd = 0 or (singleEnd > 0 and singleEnd < quoteEnd) then quoteEnd = singleEnd
+        if quoteEnd = 0 then exit while
+        slug = mid(html,found+7,quoteEnd-found-7)
+        slug = CreateObject("roRegex","[^a-zA-Z0-9-].*$","").replace(slug,"")
+        offset = quoteEnd+1
+        if slug <> "" and instr(1,slug,"/") = 0
+            cardStart = instr(found,lowerHtml,">")
+            cardEnd = instr(offset,lowerHtml,"</a>")
+            if cardEnd = 0 or cardEnd-found > 6000 then cardEnd = found+3000
+            if cardEnd > found
+                card = mid(html,found,cardEnd-found)
+                cardLower = lcase(card)
+                title = ""
+                h3 = instr(1,cardLower,"<h3")
+                if h3 > 0
+                    h3TagEnd = instr(h3,card,">")
+                    h3End = instr(h3TagEnd+1,cardLower,"</h3>")
+                    if h3TagEnd > 0 and h3End > h3TagEnd then title = rpHdTvmazeText(mid(card,h3TagEnd+1,h3End-h3TagEnd-1))
+                end if
+                if title = "" then
+                    title = rpHdTvmazeText(card)
+                    title = CreateObject("roRegex","(Latino|Castellano|Subtitulado|Pelicula|Película|OVA|[0-9]{4}).*$","i").replace(title,"").trim()
+                end if
+                titleKey = rpHdTaskLatanimeTitleKey(title)
+                queryKey = rpHdTaskLatanimeTitleKey(query)
+                matches = query = "" or queryKey = "" or instr(1,titleKey,queryKey) > 0 or instr(1,queryKey,titleKey) > 0
+                if title <> "" and matches
+                    language = rpHdTaskLatanimeLanguage(title+" "+rpHdTvmazeText(card))
+                    kind = "series"
+                    if instr(1,lcase(card),"pelicula") > 0 or instr(1,lcase(card),"película") > 0 then kind = "movie"
+                    if instr(1,lcase(card),"ova") > 0 then kind = "series"
+                    poster = ""
+                    imgStart = instr(1,cardLower,"<img")
+                    if imgStart > 0
+                        srcStart = instr(imgStart,cardLower,"src=")
+                        if srcStart > 0
+                            srcQuote = mid(card,srcStart+4,1)
+                            srcEnd = instr(srcStart+5,card,srcQuote)
+                            if srcEnd > srcStart then poster = mid(card,srcStart+5,srcEnd-srcStart-5)
+                        end if
+                    end if
+                    duplicate = false
+                    for each saved in result.items
+                        if orbitText(saved.providerSlug,200) = slug then duplicate = true
+                    end for
+                    if not duplicate
+                        result.items.push({
+                            id:"latanime-"+slug, kind:kind, provider:"all", providerSlug:slug
+                            discoverySource:"latanime", catalogCategory:"anime", isAnime:true
+                            title:title, searchQuery:title, year:"", description:""
+                            poster:poster, background:poster, genres:[], aliases:[]
+                            runtime:0, language:language, seasons:[], seasonNumbers:[1]
+                            source:"Latanime"
+                        })
+                    end if
+                end if
+                card = ""
+            end if
+        end if
+    end while
+    if page > 0
+        result.hasMore = instr(1,lowerHtml,"rel="+chr(34)+"next"+chr(34)) > 0 or instr(1,lowerHtml,"/animes?page="+(page+1).toStr()) > 0
+        result.nextSkip = page*30
+    else
+        result.hasMore = false
+        result.nextSkip = 0
+    end if
+    html = ""
+    lowerHtml = ""
+    result.ok = true
+    result.message = ""
+    return result
+end function
+
+function rpHdTaskLatanimeEpisodes(request as object, answer as object, fetcher as dynamic) as object
+    item = request.item
+    slug = orbitText(item.providerSlug,200)
+    if slug = ""
+        answer.message = "Latanime no tiene una página de serie asociada a este título."
+        return answer
+    end if
+    url = "https://latanime.org/anime/"+slug
+    response = fetcher(url,"latanime-page","https://latanime.org/")
+    if response.cancelled then return rpHdTaskFailure(answer,response)
+    if not response.ok
+        answer.message = "No se pudo cargar la lista de episodios de Latanime."
+        print "[RokuPlus anime-episodes] source=latanime result=page-error slug="; slug
+        return answer
+    end if
+    html = orbitText(response.body,786432)
+    response.body = ""
+    response = invalid
+    lowerHtml = lcase(html)
+    episodes = []
+    offset = 1
+    while offset < len(html) and episodes.count() < 1500
+        found = instr(offset,lowerHtml,"/ver/")
+        if found = 0 then exit while
+        quoteEnd = instr(found,html,chr(34))
+        singleEnd = instr(found,html,"'")
+        if quoteEnd = 0 or (singleEnd > 0 and singleEnd < quoteEnd) then quoteEnd = singleEnd
+        if quoteEnd = 0 then exit while
+        path = mid(html,found,quoteEnd-found)
+        offset = quoteEnd+1
+        if CreateObject("roRegex","^/ver/[a-z0-9-]+$","i").isMatch(path)
+            numberMatch = CreateObject("roRegex","-(episodio-)?([0-9]+)$","i").match(path)
+            if numberMatch.count() >= 3
+                episodeNumber = orbitInteger(numberMatch[2],99999)
+                if episodeNumber > 0
+                    anchorStart = instr(1,lowerHtml,"<a")
+                    anchorEnd = instr(found,lowerHtml,"</a>")
+                    episodeTitle = "Episodio "+episodeNumber.toStr()
+                    if anchorEnd > found
+                        anchor = mid(html,found,anchorEnd-found)
+                        parsedTitle = rpHdTvmazeText(anchor)
+                        if parsedTitle <> "" then episodeTitle = parsedTitle
+                    end if
+                    duplicate = false
+                    for each savedEpisode in episodes
+                        if savedEpisode.episode = episodeNumber then duplicate = true
+                    end for
+                    if not duplicate
+                        episodes.push({
+                            id:"latanime-"+slug+"-E"+episodeNumber.toStr()
+                            kind:"episode", provider:"all", discoverySource:"latanime"
+                            catalogCategory:"anime", isAnime:true, providerSlug:slug
+                            title:episodeTitle, seriesTitle:item.title, seriesSearchQuery:item.title
+                            season:1, episode:episodeNumber, year:orbitText(item.year,12)
+                            seriesImdbId:"", genres:item.genres
+                        })
+                    end if
+                end if
+            end if
+        end if
+    end while
+    if episodes.count() = 0
+        answer.message = "Latanime no publicó episodios reconocibles para esta serie."
+        print "[RokuPlus anime-episodes] source=latanime result=empty slug="; slug
+        return answer
+    end if
+    ' Sort episode numbers ascending; page order is often newest-first.
+    for i = 0 to episodes.count()-1
+        for j = i+1 to episodes.count()-1
+            if episodes[j].episode < episodes[i].episode
+                swap = episodes[i]
+                episodes[i] = episodes[j]
+                episodes[j] = swap
+            end if
+        end for
+    end for
+    answer.seasons = [{number:1,episodes:episodes,loaded:true}]
+    answer.seasonNumbers = [1]
+    answer.season = 1
+    answer.ok = true
+    answer.message = ""
+    print "[RokuPlus anime-episodes] source=latanime title="; left(orbitText(item.title,100),100); " episodes="; episodes.count(); " max="; episodes[episodes.count()-1].episode
+    return answer
+end function
+
