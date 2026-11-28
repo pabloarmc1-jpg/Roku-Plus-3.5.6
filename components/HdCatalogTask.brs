@@ -282,8 +282,13 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
             answer.item.isAnime = true
             answer.ok = true
             answer.message = ""
-            answer.item.seasons = [{number:1,episodes:[],loaded:false}]
-            answer.item.seasonNumbers = [1]
+            if orbitText(answer.item.kind,20) = "series"
+                answer.item.seasons = [{number:1,episodes:[],loaded:false}]
+                answer.item.seasonNumbers = [1]
+            else
+                answer.item.seasons = []
+                answer.item.seasonNumbers = []
+            end if
             return answer
         else if orbitText(request.item.discoverySource,32) = "cinemeta"
             answer.item = request.item
@@ -296,7 +301,11 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
         animeItem = request.item
         animeEpisodes = []
         totalEpisodes = orbitInteger(animeItem.episodeCount,9999)
-        if totalEpisodes < 1 then totalEpisodes = 12
+        if totalEpisodes < 1
+            answer.message = "AniList no informa el total de episodios. La lista real debe cargarse desde la fuente de episodios."
+            print "[RokuPlus anime-episodes] result=episode-count-unknown title="; left(orbitText(animeItem.title,120),120)
+            return answer
+        end if
         for episodeIndex = 1 to totalEpisodes
             animeEpisodes.push({
                 id:"anilist-"+orbitText(animeItem.anilistId,20)+"-S1E"+episodeIndex.toStr()
@@ -393,6 +402,11 @@ function rpHdTaskExecute(request as object, fetcher = invalid as dynamic, decode
             answer.seasons = []
             animeEpisodes = []
             totalEpisodes = orbitInteger(item.episodeCount,9999)
+            if totalEpisodes < 1
+                answer.message = "AniList no informa el total de episodios. La lista real debe cargarse desde la fuente de episodios."
+                print "[RokuPlus anime-episodes] result=episode-count-unknown title="; left(orbitText(item.title,120),120)
+                return answer
+            end if
             for episodeIndex = 1 to totalEpisodes
                 animeEpisodes.push({
                     id:"anilist-"+orbitText(item.anilistId,20)+"-S1E"+episodeIndex.toStr()
@@ -2151,7 +2165,12 @@ function rpHdTaskAniListCatalog(request as object, answer as object, fetcher as 
     if genreLabel = "Animación" then genreValue = ""
     genreClause = ""
     if genreValue <> "" then genreClause = ", genre:" + chr(34) + genreValue + chr(34)
-    graphQuery = "query ($page: Int) { Page(page: $page, perPage: 20) { pageInfo { hasNextPage } media(type: ANIME, sort: "+sortValue+genreClause+") { id format seasonYear episodes title { romaji english native userPreferred } synonyms coverImage { large } description(asHtml: false) genres } } }"
+    formatClause = ", format_in: [TV, TV_SHORT, OVA, ONA, SPECIAL]"
+    if genreLabel = "Películas de anime"
+        formatClause = ", format: MOVIE"
+        genreClause = ""
+    end if
+    graphQuery = "query ($page: Int) { Page(page: $page, perPage: 20) { pageInfo { hasNextPage } media(type: ANIME"+formatClause+", sort: "+sortValue+genreClause+") { id format seasonYear episodes title { romaji english native userPreferred } synonyms coverImage { large } description(asHtml: false) genres } } }"
     payload = {query:graphQuery,variables:{page:page}}
     transfer = CreateObject("roUrlTransfer")
     endpoint = "https://graphql.anilist.co/?payload=" + transfer.escape(FormatJson(payload))
