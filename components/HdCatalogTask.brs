@@ -4928,13 +4928,17 @@ end function
 
 function rpHdTaskDownloadText(endpoint as string, role as string, referer as string) as object
     answer = {ok:false,cancelled:false,body:"",bytes:invalid,message:"No se pudo conectar con la fuente HD."}
-    if not rpHdTaskAllowedUrl(endpoint,role) then return answer
+    if not rpHdTaskAllowedUrl(endpoint,role)
+        if role = "embed" then print "[RokuPlus http] role=embed rejected=allowlist host="; rpHdTaskSafeHost(endpoint); " url="; rpHdTaskSafeUrl(endpoint)
+        return answer
+    end if
     if m.top.cancelRequested
         answer.cancelled = true
         answer.message = "Consulta cancelada."
         return answer
     end if
     if rpHdTaskSliceExpired()
+        if role = "embed" then print "[RokuPlus http] role=embed rejected=slice-expired host="; rpHdTaskSafeHost(endpoint)
         answer.message = "La fuente HD tardó demasiado. Vuelve a intentar."
         return answer
     end if
@@ -5061,7 +5065,14 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
             end if
         end if
     end while
-    if not finished then transfer.asyncCancel()
+    if not finished
+        transfer.asyncCancel()
+        if role = "anime-manifest"
+            failureReason = orbitText(transfer.getFailureReason(),240)
+            if failureReason = "" then failureReason = "unavailable"
+            print "[RokuPlus anime-manifest] stage=cancelled reason="; failureReason
+        end if
+    end if
     answer.httpStatus = code
     answer.httpElapsedMs = elapsed.totalMilliseconds()
     answer.httpFinished = finished
