@@ -1,7 +1,7 @@
 title=Roku Plus
 major_version=3
 minor_version=5
-build_version=109
+build_version=110
 ui_resolutions=fhd
 rsg_version=1.3
 supports_input_launch=1
