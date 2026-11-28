@@ -3100,8 +3100,10 @@ function rpHdTaskAnimeMegaPlayResolve(discovery as object, originalEpisode as ob
         end if
     end if
     if dataIdMatch.count() < 2
-        failed.message = "MegaPlay no publicó el identificador de su reproductor."
-        print "[RokuPlus anime-megaplay] stage=player-page result=data-id-missing bytes="; len(pageBody)
+        ' MegaPlay currently documents embed-only playback; a native source ID is not guaranteed.
+        ' Do not guess IDs or follow undocumented endpoints when the public player omits it.
+        failed.message = "MegaPlay solo garantiza reproducción embebida; no se obtuvo una fuente nativa compatible con Roku."
+        print "[RokuPlus anime-megaplay] stage=player-page result=native-source-unavailable contract=embed-only bytes="; len(pageBody)
         return failed
     end if
     fileId = dataIdMatch[1].trim()
