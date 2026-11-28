@@ -2619,13 +2619,9 @@ function rpHdTaskFindSource(request as object, answer as object, fetcher as dyna
 end function
 
 
-' Resolve Anikoto by the exact AniList ID and obtain the requested episode embed.
 ' One recent-catalog request plus one series request; no aggressive retries.
-' Resolve Anikoto by AniList ID. Search a bounded number of recent pages so
 ' older entries are not missed by the first page alone. Stop at the first match.
 
-' MegaPlay is the primary native Anime resolver. The AniList ID is carried
-' from AniList catalog records; only MegaPlay's documented public player/API flow is used.
 
 
 ' Latanime is a dedicated Anime-only fallback. Its HTML pages and slug identity
@@ -4277,7 +4273,6 @@ function rpHdTaskAllowedUrl(endpoint as string, role as string) as boolean
     if CreateObject("roRegex","[\x00-\x20\x7F\\]","").isMatch(endpoint) then return false
     if role = "api" then return CreateObject("roRegex","^https://(lamovie\.org/wp-api/v1/|allcalidad\.re/api/rest/|cinehax\.org/api/rest/v1/)[^#]*$","").isMatch(endpoint)
     if role = "translate" then return CreateObject("roRegex","^https://api\.mymemory\.translated\.net/get\?q=[^#]+&langpair=es%7Cen$","").isMatch(endpoint)
-    if role = "anilist" then return CreateObject("roRegex","^https://graphql\.anilist\.co/\?payload=[^#]+$","").isMatch(endpoint)
     if role = "cinemeta" then return CreateObject("roRegex","^https://v3-cinemeta\.strem\.io/(catalog/(movie|series)/(top(/search=[A-Za-z0-9%._~!*'()+-]+|/genre=[A-Za-z0-9%._~!*'()+-]+(&skip=[0-9]+)?|/skip=[0-9]+)?|year/genre=[0-9]{4}(/skip=[0-9]+)?)|meta/(movie|series)/tt[0-9]{6,12})\.json$","").isMatch(endpoint)
     if role = "tvmaze" then return CreateObject("roRegex","^https://api\.tvmaze\.com/(search/shows\?q=[^#]+|shows/[0-9]+/episodes)$","").isMatch(endpoint)
     if role = "player" then return CreateObject("roRegex","^https://videoapp\.mov/e/(movie/[0-9]+|tv/[0-9]+/[0-9]+/[0-9]+)$","").isMatch(endpoint)
