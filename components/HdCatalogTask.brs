@@ -4979,6 +4979,10 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     transfer.setUrl(endpoint)
     files = CreateObject("roFileSystem")
     filename = "tmp:/rokuplus-hd-"+CreateObject("roDeviceInfo").getRandomUUID()+".txt"
+    if role = "anime-manifest"
+        ' HLS manifest downloads are transient; cachefs avoids charging their file storage to app memory.
+        filename = "cachefs:/rokuplus-anime-manifest-"+CreateObject("roDeviceInfo").getRandomUUID()+".txt"
+    end if
     requestFile = ""
     if role = "anilist"
         payloadStart = instr(1,endpoint,"?payload=") + 9
@@ -5037,8 +5041,11 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
             answer.message = "La fuente HD tardó demasiado. Vuelve a intentar."
             exit while
         end if
-        if elapsedMs >= 20000
+        requestTimeoutMs = 20000
+        if role = "anime-manifest" then requestTimeoutMs = 7000
+        if elapsedMs >= requestTimeoutMs
             answer.message = "La fuente HD tardó demasiado. Vuelve a intentar."
+            if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=timeout elapsedMs="; elapsedMs
             exit while
         end if
         if rpHdTaskFileSize(files.stat(filename)) > limit
