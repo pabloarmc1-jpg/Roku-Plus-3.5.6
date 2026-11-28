@@ -5289,7 +5289,9 @@ end function
 function rpHdTaskLatanimeSearch(query as string, fetcher as dynamic) as object
     transfer = CreateObject("roUrlTransfer")
     endpoint = "https://latanime.org/buscar?q="+transfer.escape(query)
-    return rpHdTaskLatanimeParseCatalogPage(endpoint,query,0,fetcher)
+    parsed = rpHdTaskLatanimeParseCatalogPage(endpoint,query,0,fetcher)
+    if not parsed.ok then return []
+    return parsed.items
 end function
 
 function rpHdTaskLatanimeCatalog(request as object, answer as object, fetcher as dynamic) as object
