@@ -665,10 +665,11 @@ sub browseScreen()
     if m.genreFilter <> "Todos" then hint += " · Género: "+m.genreFilter
     words(hint,256,177,1480,34,20,"0xB3B3B3FF").wrap = true
     categories = ["Más populares","Más recientes","Acción","Comedia","Drama","Terror","Ciencia ficción","Animación","Todos"]
+    if m.kind = "anime" then categories = ["Más populares","Más recientes","Acción","Comedia","Drama","Terror","Ciencia ficción","Animación","Todos","Películas de anime"]
     categoryX = 252
-    categoryW = 174
+    categoryW = 150
     for i = 0 to categories.count()-1
-        x = categoryX+i*180
+        x = categoryX+i*158
         active = (m.catalogSort = "popular" and categories[i] = "Más populares") or (m.catalogSort = "recent" and categories[i] = "Más recientes") or (m.catalogSort = "all" and categories[i] = "Todos") or (m.genreFilter = categories[i] and categories[i] <> "Todos")
         surface = "0x25252BEE"
         ink = "0xD8D8DFFF"
