@@ -4962,8 +4962,8 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         transfer.addHeader("Range","bytes=0-65535")
         limit = 131072
     else if role = "anime-manifest"
-        ' HLS master playlists are text metadata, not media segments.
-        limit = 524288
+        ' Keep anime HLS master playlists small to protect Roku memory.
+        limit = 131072
     else if role = "sample-tail"
         transfer.addHeader("Range","bytes=-65612")
         limit = 65612
@@ -5114,7 +5114,9 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
                     end if
                 end if
             else
+                if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=read-start bytes="; bytes; " limit="; limit
                 answer.body = ReadAsciiFile(filename)
+                if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=read-done chars="; len(answer.body)
                 answer.ok = len(answer.body) > 0 and len(answer.body) <= limit
             end if
             if answer.ok then answer.message = ""
