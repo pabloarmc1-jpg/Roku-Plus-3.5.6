@@ -5263,7 +5263,9 @@ if m.view = "profiles"
     else if m.view = "browse"
         if m.zone = "categories"
             if key = "left" and m.categoryCursor > 0 then m.categoryCursor--
-            if key = "right" and m.categoryCursor < 8 then m.categoryCursor++
+            categoryMax = 8
+            if m.kind = "anime" then categoryMax = 9
+            if key = "right" and m.categoryCursor < categoryMax then m.categoryCursor++
             if key = "down"
                 m.zone = "grid"
                 ' Consume repeats from the same press; only a fresh press may move in the grid.
@@ -5277,6 +5279,7 @@ if m.view = "profiles"
             end if
             if key = "OK"
                 categoryOptions = ["Más populares","Más recientes","Acción","Comedia","Drama","Terror","Ciencia ficción","Animación","Todos"]
+                if m.kind = "anime" then categoryOptions = ["Más populares","Más recientes","Acción","Comedia","Drama","Terror","Ciencia ficción","Animación","Todos","Películas de anime"]
                 selectedCategory = categoryOptions[m.categoryCursor]
                 if selectedCategory = "Más recientes"
                     m.catalogSort = "recent"
@@ -5319,6 +5322,7 @@ if m.view = "profiles"
             m.categoryCursor = 0
     m.ignoreBrowseDownUntilRelease = false
             categoryNames = ["Más populares","Más recientes","Acción","Comedia","Drama","Terror","Ciencia ficción","Animación","Todos"]
+            if m.kind = "anime" then categoryNames = ["Más populares","Más recientes","Acción","Comedia","Drama","Terror","Ciencia ficción","Animación","Todos","Películas de anime"]
             if m.catalogSort = "recent" then m.categoryCursor = 1
             if m.catalogSort = "all" then m.categoryCursor = 8
             if m.genreFilter <> "Todos"
