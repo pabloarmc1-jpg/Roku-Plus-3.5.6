@@ -5056,7 +5056,12 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
             return answer
         end if
     end if
-    transfer.enableEncodings(true)
+    ' Keep Content-Length comparable to the received body for bounded anime manifests.
+    if role = "anime-manifest"
+        transfer.enableEncodings(false)
+    else
+        transfer.enableEncodings(true)
+    end if
     transfer.setUrl(endpoint)
     files = CreateObject("roFileSystem")
     filename = "tmp:/rokuplus-hd-"+CreateObject("roDeviceInfo").getRandomUUID()+".txt"
