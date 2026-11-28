@@ -4746,10 +4746,13 @@ function rpHdTaskEnrichAnimeFromAnikoto(item as object, fetcher as dynamic) as b
         return false
     end if
     payload = ParseJson(response.body)
-    if type(payload) <> "roAssociativeArray" or payload.success <> true or type(payload.results) <> "roAssociativeArray" or type(payload.results.data) <> "roArray"
+    if type(payload) <> "roAssociativeArray"
         print "[RokuPlus anime-metadata] provider=anikoto result=invalid_json title="; left(title,90)
         return false
     end if
+    if not payload.doesExist("success") or payload.success <> true then return false
+    if not payload.doesExist("results") or type(payload.results) <> "roAssociativeArray" then return false
+    if not payload.results.doesExist("data") or type(payload.results.data) <> "roArray" then return false
     targetKey = rpHdTaskLatanimeTitleKey(title)
     selected = invalid
     exactCount = 0
@@ -4808,7 +4811,7 @@ function rpHdTaskEnrichAnimeFromAnikoto(item as object, fetcher as dynamic) as b
         detailResponse = fetcher(detailUrl,"anime-anikoto-meta","https://anikototvapi.vercel.app/")
         if detailResponse.ok and not detailResponse.cancelled
             detailPayload = ParseJson(detailResponse.body)
-            if type(detailPayload) = "roAssociativeArray" and detailPayload.success = true and type(detailPayload.results) = "roAssociativeArray"
+            if type(detailPayload) = "roAssociativeArray" and detailPayload.doesExist("success") and detailPayload.success = true and detailPayload.doesExist("results") and type(detailPayload.results) = "roAssociativeArray"
                 detail = detailPayload.results
                 detailKey = rpHdTaskLatanimeTitleKey(detail.title)
                 if detailKey = targetKey
