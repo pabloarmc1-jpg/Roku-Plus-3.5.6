@@ -4950,7 +4950,7 @@ function rpHdTaskSeasonPost(endpoint as string) as dynamic
 end function
 
 function rpHdTaskAnimeManifestHead(endpoint as string, referer as string, limit as integer) as object
-    answer = {ok:false,status:0,length:0,finalUrl:endpoint,message:"No se pudo verificar el tamaño del manifiesto."}
+    answer = {ok:false,directMedia:false,contentType:"",status:0,length:0,finalUrl:endpoint,message:"No se pudo verificar el tamaño del manifiesto."}
     if not rpHdTaskAllowedUrl(endpoint,"anime-manifest") then return answer
     if m.top.cancelRequested
         answer.message = "Consulta cancelada."
@@ -5029,7 +5029,7 @@ function rpHdTaskAnimeManifestHead(endpoint as string, referer as string, limit 
 end function
 
 function rpHdTaskDownloadText(endpoint as string, role as string, referer as string) as object
-    answer = {ok:false,cancelled:false,body:"",bytes:invalid,message:"No se pudo conectar con la fuente HD."}
+    answer = {ok:false,directMedia:false,cancelled:false,body:"",bytes:invalid,message:"No se pudo conectar con la fuente HD."}
     if not rpHdTaskAllowedUrl(endpoint,role)
         if role = "embed" then print "[RokuPlus http] role=embed rejected=allowlist host="; rpHdTaskSafeHost(endpoint); " url="; rpHdTaskSafeUrl(endpoint)
         return answer
