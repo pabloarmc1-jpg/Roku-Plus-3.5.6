@@ -4825,7 +4825,7 @@ function rpHdTaskEnrichAnimeFromAnikoto(item as object, fetcher as dynamic) as b
                         end if
                     end if
                     if orbitText(item.year,16) = ""
-                        detailYear = rpHdTaskCinemetaYear(detail.premiered+" "+detail.aired)
+                        detailYear = rpHdTaskCinemetaYear(orbitText(detail.premiered,100)+" "+orbitText(detail.aired,100))
                         if detailYear <> "" then item.year = detailYear : changed = true
                     end if
                     if (type(item.genres) <> "roArray" or item.genres.count() = 0) and type(detail.genres) = "roArray"
