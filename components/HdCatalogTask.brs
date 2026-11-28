@@ -5005,7 +5005,9 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         end if
         started = transfer.asyncPostFromFileToFile(requestFile,filename)
     else
+        if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=request-start host="; rpHdTaskSafeHost(endpoint); " limit="; limit
         started = transfer.asyncGetToFile(filename)
+        if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=request-started started="; started
     end if
     if not started
         print "[RokuPlus http] role="; role; " host="; rpHdTaskSafeHost(endpoint); " started=false"
@@ -5015,6 +5017,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     end if
     elapsed = CreateObject("roTimespan")
     elapsed.mark()
+    nextProgressAt = 0
     finished = false
     code = 0
     responseHeaders = {}
@@ -5026,6 +5029,10 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         end if
         sliceExpired = rpHdTaskSliceExpired()
         elapsedMs = elapsed.totalMilliseconds()
+        if role = "anime-manifest" and elapsedMs >= nextProgressAt
+            print "[RokuPlus anime-manifest] stage=downloading elapsedMs="; elapsedMs; " fileBytes="; rpHdTaskFileSize(files.stat(filename))
+            nextProgressAt = elapsedMs + 500
+        end if
         if sliceExpired
             answer.message = "La fuente HD tardó demasiado. Vuelve a intentar."
             exit while
