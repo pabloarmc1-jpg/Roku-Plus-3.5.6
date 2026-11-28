@@ -1309,7 +1309,7 @@ function rpHdTaskAnimeLiteralMediaUrl(html as dynamic, baseUrl as string) as str
         "<video[^>]+(?:src|data-src)\s*=\s*["+quotes+"]([^"+quotes+"]+)["+quotes+"]",
         "<source[^>]+(?:src|data-src)\s*=\s*["+quotes+"]([^"+quotes+"]+)["+quotes+"]",
         "data-(?:src|source|video|file)\s*=\s*["+quotes+"]([^"+quotes+"]+)["+quotes+"]",
-        "(?:file|source|video)\s*:\s*["+quotes+"]([^"+quotes+"]+)["+quotes+"]",
+        "(?:file|source|video|src)\s*:\s*["+quotes+"]([^"+quotes+"]+)["+quotes+"]",
         "["+quotes+"](?:file|src|url|video)["+quotes+"]\s*:\s*["+quotes+"]([^"+quotes+"]+)["+quotes+"]",
         "(https://[^\s"+quotes+"<>]+\.(?:mp4|m3u8)(?:\?[^\s"+quotes+"<>]*)?)"
     ]
@@ -1359,6 +1359,8 @@ function rpHdTaskYourUploadIframeUrl(html as dynamic, baseUrl as dynamic) as str
     page = orbitText(html,524288)
     base = orbitText(baseUrl,4096)
     if page = "" or not CreateObject("roRegex","^https://(www\.)?yourupload\.com/","i").isMatch(base) then return ""
+    ' Latanime already supplies the canonical /embed/<id> URL; do not fetch it again as a nested iframe.
+    if CreateObject("roRegex","^https://(www\.)?yourupload\.com/embed/","i").isMatch(base) then return ""
     lowerPage = lcase(page)
     if instr(1,lowerPage,"captcha") > 0 or instr(1,lowerPage,"verify you are human") > 0 or instr(1,lowerPage,"challenge-platform") > 0 then return ""
     originMatch = CreateObject("roRegex","^(https://(www\.)?yourupload\.com)","i").match(base)
