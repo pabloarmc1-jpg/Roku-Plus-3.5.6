@@ -4983,10 +4983,10 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     transfer.setUrl(endpoint)
     files = CreateObject("roFileSystem")
     filename = "tmp:/rokuplus-hd-"+CreateObject("roDeviceInfo").getRandomUUID()+".txt"
-    if role = "anime-manifest"
-        ' HLS manifest downloads are transient; cachefs avoids charging their file storage to app memory.
-        filename = "cachefs:/rokuplus-anime-manifest-"+CreateObject("roDeviceInfo").getRandomUUID()+".txt"
-    end if
+    usesFile = role <> "anime-manifest"
+    manifestBody = ""
+    ' Anime manifests are small text playlists: receive them in the URL event instead of
+    ' writing to cachefs, which failed on the Roku during 16 KiB output writes.
     requestFile = ""
     if role = "anilist"
         payloadStart = instr(1,endpoint,"?payload=") + 9
@@ -5013,9 +5013,13 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         end if
         started = transfer.asyncPostFromFileToFile(requestFile,filename)
     else
-        if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=request-start host="; rpHdTaskSafeHost(endpoint); " limit="; limit
-        started = transfer.asyncGetToFile(filename)
-        if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=request-started started="; started
+        if role = "anime-manifest"
+            print "[RokuPlus anime-manifest] stage=request-start host="; rpHdTaskSafeHost(endpoint); " limit="; limit; " mode=memory"
+            started = transfer.asyncGetToString()
+            print "[RokuPlus anime-manifest] stage=request-started started="; started
+        else
+            started = transfer.asyncGetToFile(filename)
+        end if
     end if
     if not started
         print "[RokuPlus http] role="; role; " host="; rpHdTaskSafeHost(endpoint); " started=false"
@@ -5038,8 +5042,8 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         sliceExpired = rpHdTaskSliceExpired()
         elapsedMs = elapsed.totalMilliseconds()
         if role = "anime-manifest" and elapsedMs >= nextProgressAt
-            print "[RokuPlus anime-manifest] stage=downloading elapsedMs="; elapsedMs; " fileBytes="; rpHdTaskFileSize(files.stat(filename))
-            nextProgressAt = elapsedMs + 500
+            print "[RokuPlus anime-manifest] stage=downloading elapsedMs="; elapsedMs; " receivedChars="; len(manifestBody)
+            nextProgressAt = elapsedMs + 1000
         end if
         if sliceExpired
             answer.message = "La fuente HD tardó demasiado. Vuelve a intentar."
@@ -5065,7 +5069,8 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
                 responseHeaders = event.getResponseHeaders()
                 if role = "anime-manifest"
                     eventFailure = orbitText(event.getFailureReason(),240)
-                    print "[RokuPlus anime-manifest] stage=complete status="; code; " failure="; eventFailure
+                    manifestBody = event.getString()
+                    print "[RokuPlus anime-manifest] stage=complete status="; code; " failure="; eventFailure; " chars="; len(manifestBody)
                 end if
                 finished = true
             end if
@@ -5132,7 +5137,15 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     if role = "sample" or role = "audio-sample" or role = "sample-tail" then successCode = code = 206 and redirectAllowed
     if finished and successCode and not m.top.cancelRequested
         bytes = rpHdTaskFileSize(files.stat(filename))
-        if bytes > 0 and bytes <= limit
+        if role = "anime-manifest"
+            bytes = len(manifestBody)
+            if bytes > 0 and bytes <= limit
+                answer.body = manifestBody
+                answer.ok = true
+                print "[RokuPlus anime-manifest] stage=memory-read chars="; bytes; " limit="; limit
+            end if
+        end if
+        if role <> "anime-manifest" and bytes > 0 and bytes <= limit
             if role = "sample" or role = "audio-sample" or role = "sample-tail" or role = "sample-full"
                 rangeOk = true
                 if role = "sample" or role = "audio-sample" then rangeOk = rpHdTaskRangeResponse(responseHeaders,bytes)
@@ -5154,11 +5167,12 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         end if
     end if
     bytesRead = rpHdTaskFileSize(files.stat(filename))
+    if role = "anime-manifest" then bytesRead = len(manifestBody)
     print "[RokuPlus http] role="; role; " host="; rpHdTaskSafeHost(endpoint); " status="; code; " finished="; finished; " ms="; answer.httpElapsedMs
     print "[RokuPlus http] bytes="; bytesRead; " ok="; answer.ok; " type="; answer.httpContentType; " length="; answer.httpContentLength
     print "[RokuPlus http] bytes="; "cont"; " range="; answer.httpContentRange; " acceptRanges="; answer.httpAcceptRanges
     print "[RokuPlus http] cache="; answer.httpCacheControl; " age="; answer.httpAge; " server="; answer.httpServer; " via="; answer.httpVia
-    files.delete(filename)
+    if usesFile then files.delete(filename)
     if requestFile <> "" then files.delete(requestFile)
     return answer
 end function
