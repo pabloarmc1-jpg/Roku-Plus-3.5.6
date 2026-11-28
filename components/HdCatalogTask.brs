@@ -2284,15 +2284,11 @@ function rpHdTaskCinemetaGlobalSearch(request as object, answer as object, fetch
     failures = 0
     merged = []
     seen = {}
-    animeResults = rpHdTaskAniListSearch(query,fetcher)
-    if animeResults.count() = 0
-        translatedAnimeQuery = rpHdTaskTranslateAnimeTitle(query,fetcher)
-        if translatedAnimeQuery <> "" then animeResults = rpHdTaskAniListSearch(translatedAnimeQuery,fetcher)
-    end if
+    animeResults = rpHdTaskLatanimeSearch(query,fetcher)
     if animeResults.count() > 0 then successes++
     for each animeItem in animeResults
         if type(animeItem) = "roAssociativeArray"
-            animeKey = "anilist-" + orbitText(animeItem.anilistId,20)
+            animeKey = "latanime-" + orbitText(animeItem.providerSlug,180)
             if not seen.doesExist(animeKey)
                 merged.push(animeItem)
                 seen[animeKey] = true
@@ -2407,8 +2403,8 @@ function rpHdTaskFindSource(request as object, answer as object, fetcher as dyna
     isEpisode = requestedKind = "episode"
     kind = requestedKind
     isAnimeItem = (item.doesExist("isAnime") and item.isAnime = true) or (item.doesExist("catalogCategory") and lcase(orbitText(item.catalogCategory,24)) = "anime")
-    ' discoverySource is the durable AniList marker; details/episode cards may not carry the UI-only flags.
-    if item.doesExist("discoverySource") and lcase(orbitText(item.discoverySource,32)) = "anilist" then isAnimeItem = true
+    ' Latanime is the durable anime marker; copied episode cards retain this source identity.
+    if item.doesExist("discoverySource") and lcase(orbitText(item.discoverySource,32)) = "latanime" then isAnimeItem = true
     discoveryGenres = []
     if type(item.genres) = "roArray"
         for each itemGenre in item.genres
@@ -2509,7 +2505,7 @@ function rpHdTaskFindSource(request as object, answer as object, fetcher as dyna
         ' Anime source discovery is isolated: the generic provider list must never be consulted or counted.
         providers = []
         print "[RokuPlus anime-diagnostic] begin title="; left(orbitText(discovery.title,100),100); " season="; seasonNumber; " episode="; episodeNumber; " language="; orbitText(request.animeLanguage,16)
-        print "[RokuPlus anime-diagnostic] primary=megaplay audio=sub fallback=latanime pending=anikoto,anineko"
+        print "[RokuPlus anime-diagnostic] primary=latanime catalog-and-episodes=true"
         print "[RokuPlus anime-diagnostic] movie-series-provider-isolation=true"
     end if
     if providers.count() = 0 and not (isAnimeItem and isEpisode)
@@ -2568,52 +2564,20 @@ function rpHdTaskFindSource(request as object, answer as object, fetcher as dyna
     bestAnimeAnswer = invalid
     animeProviderSuccesses = []
     animeProviderTested = 0
-    if isAnimeItem and isEpisode
-        animeProviderTested++
-        print "[RokuPlus anime-diagnostic] provider=anikoto stage=lookup status=started anilistId="; orbitText(discovery.anilistId,20); " episode="; episodeNumber
-        anikoto = rpHdTaskAnimeAnikotoLookup(discovery,episodeNumber,answer,fetcher)
-        if anikoto.cancelled then return rpHdTaskFailure(answer,anikoto)
-        if anikoto.ok
-            print "[RokuPlus anime-diagnostic] provider=anikoto stage=episode status=matched seriesIdPresent=true embedIdPresent="; anikoto.embedId <> ""; " episode="; episodeNumber
-            megaPlayAnswer = rpHdTaskAnimeMegaPlayResolve(discovery,item,seasonNumber,episodeNumber,answer,fetcher,decoderAccept,anikoto.embedUrl)
-        else
-            print "[RokuPlus anime-diagnostic] provider=anikoto stage=lookup status=unmatched reason="; orbitText(anikoto.reason,48); " direct=anilist-fallback"
-            megaPlayAnswer = rpHdTaskAnimeMegaPlayResolve(discovery,item,seasonNumber,episodeNumber,answer,fetcher,decoderAccept,"")
-        end if
-        if not megaPlayAnswer.ok and anikoto.ok
-            print "[RokuPlus anime-diagnostic] provider=megaplay stage=anikoto-embed status=failed; trying=anilist-route"
-            directMegaPlayAnswer = rpHdTaskAnimeMegaPlayResolve(discovery,item,seasonNumber,episodeNumber,answer,fetcher,decoderAccept,"")
-            if directMegaPlayAnswer.ok then megaPlayAnswer = directMegaPlayAnswer
-            if directMegaPlayAnswer.cancelled then return rpHdTaskFailure(answer,directMegaPlayAnswer)
-        end if
-        if megaPlayAnswer.ok
-            megaPlayAnswer.operation = "find-source"
-            megaPlayAnswer.requestId = answer.requestId
-            megaPlayAnswer.sourceProvider = "megaplay"
-            megaPlayAnswer.sourceLanguage = "sub"
-            megaPlayAnswer.sourceFallback = false
-            megaPlayAnswer.item = item
-            bestAnimeAnswer = megaPlayAnswer
-            animeProviderSuccesses.push("megaplay")
-            print "[RokuPlus provider-registry] provider=megaplay stage=resolve status=playable-candidate"
-        else
-            print "[RokuPlus provider-registry] provider=megaplay stage=resolve status=failed message="; left(orbitText(megaPlayAnswer.message,140),140)
-        end if
-    end if
-    if bestAnimeAnswer = invalid and isEpisode and not latanimeAlreadyTried and lcase(orbitText(request.animeLanguage,16)) = "spanish" and lcase(orbitText(item.catalogCategory,40)) = "anime"
-        print "[RokuPlus anime-diagnostic] provider=latanime stage=search status=started language=spanish"
+    ' Anime playback is temporarily restricted to the Latanime pages selected in the catalog.
+    if isAnimeItem and isEpisode then print "[RokuPlus anime-diagnostic] provider=latanime stage=lookup status=started episode="; episodeNumber
+    if bestAnimeAnswer = invalid and isAnimeItem and isEpisode and not latanimeAlreadyTried
+        print "[RokuPlus anime-diagnostic] provider=latanime stage=search status=started language="; orbitText(request.animeLanguage,16)
         animeProviderTested++
         latanimeAnswer = rpHdTaskLatanimeFindEpisode(discovery,item,seasonNumber,episodeNumber,answer,fetcher,decoderAccept,request)
         if latanimeAnswer.ok
-            bestAnimeAnswer = rpHdTaskAnimeMarkSource(latanimeAnswer,item,answer.requestId,"spanish")
+            bestAnimeAnswer = rpHdTaskAnimeMarkSource(latanimeAnswer,item,answer.requestId,orbitText(request.animeLanguage,16))
             animeProviderSuccesses.push("latanime")
             print "[RokuPlus provider-registry] provider=latanime stage=resolve status=playable-candidate"
         else
             print "[RokuPlus provider-registry] provider=latanime stage=resolve status=failed message="; left(orbitText(latanimeAnswer.message,100),100)
             print "[RokuPlus anime-diagnostic] provider=latanime stage=summary status=failed message="; left(orbitText(latanimeAnswer.message,140),140)
         end if
-    else if isAnimeItem and isEpisode and lcase(orbitText(request.animeLanguage,16)) <> "spanish"
-        print "[RokuPlus anime-diagnostic] provider=latanime stage=summary status=skipped reason=language-preference language="; orbitText(request.animeLanguage,16)
     end if
 
     ' Anime is a completely separate source family. Never send an anime episode
@@ -5343,6 +5307,7 @@ function rpHdTaskLatanimeCatalog(request as object, answer as object, fetcher as
     page = (orbitInteger(request.skip,200000) \ 30)+1
     endpoint = "https://latanime.org/animes?page="+page.toStr()
     query = orbitText(request.query,100)
+    if query = "Películas de anime" then query = "Película"
     parsed = rpHdTaskLatanimeParseCatalogPage(endpoint,query,page,fetcher)
     if not parsed.ok then return rpHdTaskFailure(answer,parsed)
     answer.items = parsed.items
@@ -5403,8 +5368,12 @@ function rpHdTaskLatanimeParseCatalogPage(url as string, query as string, page a
                 if title <> "" and matches
                     language = rpHdTaskLatanimeLanguage(title+" "+rpHdTvmazeText(card))
                     kind = "series"
-                    if instr(1,lcase(card),"pelicula") > 0 or instr(1,lcase(card),"película") > 0 then kind = "movie"
-                    if instr(1,lcase(card),"ova") > 0 then kind = "series"
+                    cardTypeText = lcase(card+" "+title)
+                    if instr(1,cardTypeText,"pelicula") > 0 or instr(1,cardTypeText,"película") > 0 then kind = "movie"
+                    if instr(1,cardTypeText,"ova") > 0 then kind = "series"
+                    requestedMovieList = lcase(query) = "pelicula" or lcase(query) = "película"
+                    if requestedMovieList and kind <> "movie" then title = ""
+                    if not requestedMovieList and kind = "movie" then title = ""
                     poster = ""
                     imgStart = instr(1,cardLower,"<img")
                     if imgStart > 0
@@ -5483,7 +5452,6 @@ function rpHdTaskLatanimeEpisodes(request as object, answer as object, fetcher a
             if numberMatch.count() >= 3
                 episodeNumber = orbitInteger(numberMatch[2],99999)
                 if episodeNumber > 0
-                    anchorStart = instr(1,lowerHtml,"<a")
                     anchorEnd = instr(found,lowerHtml,"</a>")
                     episodeTitle = "Episodio "+episodeNumber.toStr()
                     if anchorEnd > found
