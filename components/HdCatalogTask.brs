@@ -4781,7 +4781,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     transfer.enablePeerVerification(true)
     transfer.enableHostVerification(true)
     transfer.addHeader("User-Agent",rpHdTaskUserAgent())
-    if role = "api" or role = "tvmaze" or role = "cinemeta" or role = "anilist" or role = "translate" or role = "anime-megaplay-api" or role = "anime-anikoto-api"
+    if role = "api" or role = "tvmaze" or role = "cinemeta" or role = "translate" or role = "anime-megaplay-api" or role = "anime-anikoto-api"
         transfer.addHeader("Accept","application/json")
         if referer = "" and instr(1,endpoint,"https://cinehax.org/api/rest/v1/") = 1 then referer = "https://cinehax.org/"
     end if
@@ -4854,21 +4854,7 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
     ' Anime manifests are small text playlists: receive them in the URL event instead of
     ' writing to cachefs, which failed on the Roku during 16 KiB output writes.
     requestFile = ""
-    if role = "anilist"
-        payloadStart = instr(1,endpoint,"?payload=") + 9
-        postBody = transfer.unescape(mid(endpoint,payloadStart))
-        if postBody = "" or left(postBody,1) <> "{"
-            return answer
-        end if
-        transfer.setUrl("https://graphql.anilist.co/")
-        transfer.addHeader("Content-Type","application/json")
-        requestFile = filename+".request"
-        if not WriteAsciiFile(requestFile,postBody)
-            files.delete(requestFile)
-            return answer
-        end if
-        started = transfer.asyncPostFromFileToFile(requestFile,filename)
-    else if role = "seriesmetro-season"
+    if role = "seriesmetro-season"
         post = rpHdTaskSeasonPost(endpoint)
         transfer.setUrl(post.url)
         transfer.addHeader("Content-Type","application/x-www-form-urlencoded")
