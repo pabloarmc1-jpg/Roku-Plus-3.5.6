@@ -5046,7 +5046,9 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
             exit while
         end if
         requestTimeoutMs = 20000
-        if role = "anime-manifest" then requestTimeoutMs = 4000
+        ' YourUpload and MP4Upload may need longer to answer their media-manifest request.
+        ' Keep the extended wait bounded and anime-only; shared playback timeouts stay unchanged.
+        if role = "anime-manifest" then requestTimeoutMs = 12000
         if elapsedMs >= requestTimeoutMs
             answer.message = "La fuente HD tardó demasiado. Vuelve a intentar."
             if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=timeout elapsedMs="; elapsedMs
@@ -5061,6 +5063,10 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
             if event.getSourceIdentity() = transfer.getIdentity() and event.getInt() = 1
                 code = event.getResponseCode()
                 responseHeaders = event.getResponseHeaders()
+                if role = "anime-manifest"
+                    eventFailure = orbitText(event.getFailureReason(),240)
+                    print "[RokuPlus anime-manifest] stage=complete status="; code; " failure="; eventFailure
+                end if
                 finished = true
             end if
         end if
