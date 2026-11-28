@@ -3447,7 +3447,7 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
     episodePage = fetcher(episodeUrl,"latanime-page",seriesUrl)
     if episodePage.cancelled then return rpHdTaskFailure(failed,episodePage)
     if not episodePage.ok
-        print "[RokuPlus latanime] episode-page-failed path="; episodePath; " status="; episodePage.status
+        print "[RokuPlus latanime] episode-page-failed url="; episodeUrl; " status="; episodePage.status
         episodeHttpStatus = orbitInteger(episodePage.httpStatus,9999)
         episodeDiagnosticStatus = "page_unavailable"
         if episodeHttpStatus = 404 then episodeDiagnosticStatus = "page_404_possible_removed"
