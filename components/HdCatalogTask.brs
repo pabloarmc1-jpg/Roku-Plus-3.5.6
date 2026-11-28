@@ -1358,14 +1358,14 @@ end function
 function rpHdTaskYourUploadIframeUrl(html as dynamic, baseUrl as dynamic) as string
     page = orbitText(html,524288)
     base = orbitText(baseUrl,4096)
-    if page = "" or not CreateObject("roRegex","^https://(www\\.)?yourupload\\.com/","i").isMatch(base) then return ""
+    if page = "" or not CreateObject("roRegex","^https://(www\.)?yourupload\.com/","i").isMatch(base) then return ""
     lowerPage = lcase(page)
     if instr(1,lowerPage,"captcha") > 0 or instr(1,lowerPage,"verify you are human") > 0 or instr(1,lowerPage,"challenge-platform") > 0 then return ""
-    originMatch = CreateObject("roRegex","^(https://(www\\.)?yourupload\\.com)","i").match(base)
+    originMatch = CreateObject("roRegex","^(https://(www\.)?yourupload\.com)","i").match(base)
     if originMatch.count() < 2 then return ""
     origin = originMatch[1]
     iframeRegex = CreateObject("roRegex","<iframe[^>]*>","i")
-    srcRegex = CreateObject("roRegex","src\\s*=\\s*["+chr(34)+"']([^"+chr(34)+"']+)["+chr(34)+"']","i")
+    srcRegex = CreateObject("roRegex","src\s*=\s*["+chr(34)+"']([^"+chr(34)+"']+)["+chr(34)+"']","i")
     searchPage = page
     attempts = 0
     while searchPage <> "" and attempts < 12
@@ -1380,10 +1380,10 @@ function rpHdTaskYourUploadIframeUrl(html as dynamic, baseUrl as dynamic) as str
         if srcMatch.count() < 2 then continue while
         candidate = orbitText(srcMatch[1],2048).trim()
         candidate = CreateObject("roRegex","&amp;","i").Replace(candidate,"&")
-        candidate = CreateObject("roRegex","\\/","i").Replace(candidate,"/")
+        candidate = CreateObject("roRegex","\/","i").Replace(candidate,"/")
         if left(candidate,2) = "//" then candidate = "https:"+candidate
         if left(candidate,1) = "/" then candidate = origin+candidate
-        if not CreateObject("roRegex","^https://(www\\.)?yourupload\\.com/embed/[A-Za-z0-9_-]{5,64}/?$","i").isMatch(candidate) then continue while
+        if not CreateObject("roRegex","^https://(www\.)?yourupload\.com/embed/[A-Za-z0-9_-]{5,64}/?$","i").isMatch(candidate) then continue while
         if rpHdTaskSafeHost(candidate) <> rpHdTaskSafeHost(base) then continue while
         print "[RokuPlus anime-iframe] host=yourupload.com path=validated-embed"
         return candidate
