@@ -1636,6 +1636,29 @@ function rpHdTaskResolveEmbeds(embeds as object, provider as string, answer as o
                 if animeDiagnostic then manifestRole = "anime-manifest"
                 response = fetcher(masterUrl,manifestRole,mediaReferer)
                 if response.cancelled then return rpHdTaskFailure(answer,response)
+                if response.ok and response.directMedia
+                    directUrl = orbitText(response.httpFinalUrl,4096)
+                    if directUrl = "" then directUrl = masterUrl
+                    answer.url = directUrl
+                    answer.streamFormat = "mp4"
+                    answer.segmentUrls = []
+                    answer.segmentDurations = []
+                    answer.tsRelayEnabled = false
+                    answer.fallbackTsRelayEnabled = false
+                    answer.mediaHeaders = {Referer:mediaReferer, "User-Agent":rpHdTaskUserAgent()}
+                    answer.description = "MP4 directo · fuente " + embedHost
+                    answer.language = embed.language
+                    answer.width = 0
+                    answer.height = 0
+                    answer.codecs = ""
+                    answer.seekSupport = "native-mp4"
+                    answer.ok = true
+                    answer.message = ""
+                    answer.attemptUsed = embedIndex
+                    print "[RokuPlus anime-host] provider="; provider; " host="; embedHost; " extraction=head-mp4 accepted=1"
+                    m.hdProviderDeadline = 0
+                    return answer
+                end if
                 if response.ok
                     master = rpHdOnlineMaster(response.body,masterUrl)
                     ' The parsed master object now owns the small metadata we need.
@@ -4974,19 +4997,34 @@ function rpHdTaskAnimeManifestHead(endpoint as string, referer as string, limit 
     answer.finalUrl = orbitText(transfer.getUrl(),4096)
     if answer.finalUrl = "" then answer.finalUrl = endpoint
     lengthText = rpHdTaskResponseHeader(headers,"content-length")
-    if answer.status >= 200 and answer.status < 300 and lengthText <> ""
-        declaredLength = val(lengthText)
-        if declaredLength > 0 and declaredLength <= limit
-            answer.length = declaredLength
-            answer.ok = rpHdOnlineCdn(answer.finalUrl) <> ""
-            if answer.ok then answer.message = ""
+    answer.contentType = lcase(rpHdTaskResponseHeader(headers,"content-type"))
+    mimeType = answer.contentType
+    mimeSeparator = instr(1,mimeType,";")
+    if mimeSeparator > 0 then mimeType = left(mimeType,mimeSeparator - 1)
+    allowedCdn = rpHdOnlineCdn(answer.finalUrl) <> ""
+    if answer.status >= 200 and answer.status < 300 and allowedCdn
+        if mimeType = "video/mp4" or mimeType = "video/x-m4v"
+            ' A large MP4 is a direct stream, not an HLS manifest. Never GET it here.
+            answer.directMedia = true
+            answer.ok = true
+            if lengthText <> "" then answer.length = val(lengthText)
+            answer.message = ""
+        else if lengthText <> ""
+            declaredLength = val(lengthText)
+            if declaredLength > 0 and declaredLength <= limit
+                answer.length = declaredLength
+                answer.ok = true
+                answer.message = ""
+            else
+                answer.message = "El manifiesto supera el tamaño permitido o no tiene longitud válida."
+            end if
         else
-            answer.message = "El manifiesto supera el tamaño permitido o no tiene longitud válida."
+            answer.message = "El servidor no permite verificar el tamaño del manifiesto."
         end if
     else
-        answer.message = "El servidor no permite verificar el tamaño del manifiesto."
+        answer.message = "El servidor no permite verificar el tamaño del manifiesto o redirigió a un host no permitido."
     end if
-    print "[RokuPlus anime-manifest] stage=head-complete status="; answer.status; " length="; lengthText; " accepted="; answer.ok; " finalHost="; rpHdTaskSafeHost(answer.finalUrl)
+    print "[RokuPlus anime-manifest] stage=head-complete status="; answer.status; " type="; mimeType; " length="; lengthText; " directMedia="; answer.directMedia; " accepted="; answer.ok; " finalHost="; rpHdTaskSafeHost(answer.finalUrl)
     return answer
 end function
 
@@ -5047,8 +5085,20 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         ' AsyncGetToString buffers the complete response. Only use it after a
         ' successful HEAD confirms a small Content-Length.
         head = rpHdTaskAnimeManifestHead(endpoint,referer,limit)
+        if head.directMedia
+            answer.ok = true
+            answer.directMedia = true
+            answer.httpStatus = head.status
+            answer.httpContentType = head.contentType
+            answer.httpContentLength = head.length
+            answer.httpFinalUrl = head.finalUrl
+            answer.message = ""
+            print "[RokuPlus anime-manifest] stage=direct-media-head host="; rpHdTaskSafeHost(head.finalUrl); " type="; head.contentType; " length="; head.length
+            return answer
+        end if
         if not head.ok
             answer.httpStatus = head.status
+            answer.httpContentType = head.contentType
             answer.httpContentLength = head.length
             answer.httpFinalUrl = head.finalUrl
             answer.message = head.message
