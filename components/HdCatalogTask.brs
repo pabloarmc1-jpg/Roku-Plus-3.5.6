@@ -3314,7 +3314,7 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
         if not search.ok then
             print "[RokuPlus latanime] search-query-failed title="; left(searchTerm,80)
         else
-            html = orbitText(search.body,524288)
+            html = orbitText(search.body,786432)
             search.body = ""
             search = invalid
             lowerHtml = lcase(html)
@@ -3441,7 +3441,7 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
         print "[RokuPlus anime-diagnostic] provider=latanime stage=anime-page status="; seriesDiagnosticStatus; " http="; seriesHttpStatus
         return failed
     end if
-    seriesHtml = orbitText(seriesPage.body,524288)
+    seriesHtml = orbitText(seriesPage.body,786432)
     seriesPage.body = ""
     seriesPage = invalid
     seriesLower = lcase(seriesHtml)
@@ -3485,7 +3485,7 @@ function rpHdTaskLatanimeFindEpisode(discovery as object, originalEpisode as obj
         print "[RokuPlus anime-diagnostic] provider=latanime stage=episode-page status="; episodeDiagnosticStatus; " http="; episodeHttpStatus; " season="; seasonNumber; " episode="; episodeNumber
         return failed
     end if
-    episodeHtml = orbitText(episodePage.body,524288)
+    episodeHtml = orbitText(episodePage.body,786432)
     episodePage.body = ""
     episodePage = invalid
     embeds = rpHdTaskLatanimeEmbeds(episodeHtml)
@@ -5081,7 +5081,11 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
         limit = 4194304
     end if
     ' Bound anime payloads without changing movie/series provider limits.
-    if role = "latanime-page" or role = "anime-megaplay-page" or role = "anime-anikoto-api" or role = "anime-megaplay-api"
+    if role = "latanime-page"
+        ' Latanime episode pages can contain a large player/server list. Keep a
+        ' dedicated ceiling below 1 MiB; the response is streamed to a temp file.
+        limit = 786432
+    else if role = "anime-megaplay-page" or role = "anime-anikoto-api" or role = "anime-megaplay-api"
         limit = 524288
     end if
     if role = "anime-manifest"
@@ -5193,8 +5197,12 @@ function rpHdTaskDownloadText(endpoint as string, role as string, referer as str
             if role = "anime-manifest" then print "[RokuPlus anime-manifest] stage=timeout elapsedMs="; elapsedMs
             exit while
         end if
-        if role <> "anime-manifest" and rpHdTaskFileSize(files.stat(filename)) > limit
+        currentBytes = rpHdTaskFileSize(files.stat(filename))
+        if role <> "anime-manifest" and currentBytes > limit
             answer.message = "La respuesta HD supera el límite permitido."
+            if role = "latanime-page"
+                print "[RokuPlus latanime] stage=page-rejected reason=size-limit bytes="; currentBytes; " limit="; limit
+            end if
             exit while
         end if
         event = wait(50,port)
