@@ -2584,17 +2584,6 @@ function rpHdTaskFindSource(request as object, answer as object, fetcher as dyna
     ' to the movie/series providers. Spanish is tried first; only after every
     ' Latanime server fails do we retry the same episode in original/subtitled audio.
     if isAnimeItem and isEpisode
-        if bestAnimeAnswer = invalid and lcase(orbitText(request.animeLanguage,16)) = "original"
-            print "[RokuPlus anime-language] requested=original provider=latanime"
-            originalRequest = {animeLanguage:"original",attempt:orbitInteger(request.attempt,99)}
-            originalAnswer = rpHdTaskLatanimeFindEpisode(discovery,item,seasonNumber,episodeNumber,answer,fetcher,decoderAccept,originalRequest)
-            if originalAnswer.ok
-                bestAnimeAnswer = rpHdTaskAnimeMarkSource(originalAnswer,item,answer.requestId,"original")
-                print "[RokuPlus anime-language] result=playable provider=latanime language=original"
-            else
-                print "[RokuPlus anime-language] result=failed provider=latanime language=original message="; left(orbitText(originalAnswer.message,120),120)
-            end if
-        end if
         ' Language fallback is deliberately deferred while playback reliability is being fixed.
         ' Do not spend the remaining resolver budget repeating the same servers in another edition.
         if bestAnimeAnswer = invalid and lcase(orbitText(request.animeLanguage,16)) = "spanish"
@@ -5305,9 +5294,17 @@ end function
 
 function rpHdTaskLatanimeCatalog(request as object, answer as object, fetcher as dynamic) as object
     page = (orbitInteger(request.skip,200000) \ 30)+1
-    endpoint = "https://latanime.org/animes?page="+page.toStr()
-    query = orbitText(request.query,100)
-    if query = "Películas de anime" then query = "Película"
+    category = orbitText(request.query,100)
+    route = "/animes"
+    if category = "Acción" then route = "/genero/accion"
+    if category = "Comedia" then route = "/genero/comedia"
+    if category = "Drama" then route = "/genero/drama"
+    if category = "Terror" then route = "/genero/terror"
+    if category = "Ciencia ficción" then route = "/genero/ciencia-ficcion"
+    if category = "Más recientes" then route = "/emision"
+    endpoint = "https://latanime.org"+route+"?page="+page.toStr()
+    query = ""
+    if category = "Películas de anime" then query = "Película"
     parsed = rpHdTaskLatanimeParseCatalogPage(endpoint,query,page,fetcher)
     if not parsed.ok then return rpHdTaskFailure(answer,parsed)
     answer.items = parsed.items
